@@ -1,0 +1,39 @@
+name: Renad CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-and-build:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest, windows-latest ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test --verbose
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Smoke test examples
+        shell: bash
+        run: |
+          ./target/release/renad check examples/typecheck_demo.rn
+          ./target/release/renad run examples/hello_en.rn
+          ./target/release/renad run examples/hello_ar.rn
+          ./target/release/renad run examples/lists_ar.rn
+          ./target/release/renad run examples/v04_ar.rn
+          ./target/release/renad translate en examples/hello_ar.rn > /dev/null
