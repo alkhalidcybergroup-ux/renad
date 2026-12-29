@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ريناد (Renad) v0.6.1 — Interactive Playground</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --paper: #ffffff;
+      --ink: #171717;
+      --muted: #5a564e;
+      --accent: #e84e1b;
+      --accent-dark: #c63e12;
+      --line: #d6d0c4;
+      --term-bg: #141414;
+      --term-fg: #f3f1ec;
+      --ok: #15803d;
+      --err: #dc2626;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Tahoma", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, rgba(23,23,23,0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(23,23,23,0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .header {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 4px 4px 0 var(--ink);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      font-size: 1.8rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      font-family: var(--mono);
+      direction: ltr;
+    }
+
+    .brand h1 span {
+      color: var(--accent);
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      text-transform: uppercase;
+    }
+
+    .badge.accent {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .toolbar {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 4px 4px 0 var(--ink);
+    }
+
+    select, button {
+      font-family: var(--sans);
+      font-size: 0.86rem;
+      font-weight: 700;
+      border: 2px solid var(--ink);
+      padding: 7px 12px;
+      background: var(--paper);
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+    }
+
+    select:focus, button:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    button:hover {
+      background: #efeae0;
+      transform: translate(-1px, -1px);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    button:active {
+      transform: translate(0, 0);
+      box-shadow: none;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .spacer { flex: 1; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      min-height: 460px;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      background: var(--ink);
+      color: #fff;
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .panel-head .tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      padding: 3px 9px;
+      border: 1px solid #555;
+      background: transparent;
+      color: #ddd;
+      box-shadow: none;
+    }
+
+    .tab-btn:hover {
+      background: #2b2b2b;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    textarea.editor {
+      flex: 1;
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 0.94rem;
+      line-height: 1.65;
+      background: #fcfbf8;
+      color: var(--ink);
+      tab-size: 4;
+      direction: ltr;
+      text-align: left;
+    }
+
+    textarea.editor.rtl-mode {
+      direction: rtl;
+      text-align: right;
+    }
+
+    .terminal {
+      flex: 1;
+      background: var(--term-bg);
+      color: var(--term-fg);
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .terminal .ok { color: #4ade80; }
+    .terminal .err { color: #f87171; }
+    .terminal .dim { color: #a1a1aa; }
+    .terminal .acc { color: #fb923c; }
+
+    .status {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 4px 4px 0 var(--ink);
+    }
+
+    .status strong { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <h1>RENAD <span>V0.6.1</span></h1>
+        <div class="subtitle">بيئة التجربة التفاعلية — لغة برمجة ثنائية الصياغة (عربي / إنجليزي)</div>
+      </div>
+      <div class="badges">
+        <span class="badge accent">DUAL-SYNTAX</span>
+        <span class="badge">TYPE CHECKER</span>
+        <span class="badge">C99 PREVIEW</span>
+        <span class="badge">OFFLINE READY</span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <select id="exampleSelect" aria-label="اختر مثالاً">
+        <option value="hello_ar">مثال: مرحباً ومضروب (عربي)</option>
+        <option value="hello_en">Example: Hello & Factorial (EN)</option>
+        <option value="lists_ar">مثال: المصفوفات وحلقات لكل</option>
+        <option value="maps_ar">مثال: القواميس والمفاتيح</option>
+        <option value="type_err">مثال: اختبار فحص الأنواع (خطأ)</option>
+      </select>
+      <button id="runBtn" class="primary">▶ تشغيل (Run)</button>
+      <button id="checkBtn">✓ فحص الأنواع</button>
+      <button id="translateBtn">⇄ تحويل EN ↔ AR</button>
+      <button id="cBtn">{ } كود C99</button>
+      <button id="fmtBtn">≡ تنسيق</button>
+      <div class="spacer"></div>
+      <button id="dirBtn">LTR / RTL</button>
+      <button id="clearBtn">مسح</button>
+    </div>
+
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head">
+          <span>main.rn</span>
+          <span id="langIndicator">DUAL-SYNTAX EDITOR</span>
+        </div>
+        <textarea id="codeEditor" class="editor" spellcheck="false" aria-label="محرر كود ريناد"></textarea>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <span>OUTPUT CONSOLE</span>
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="output">Output</button>
+            <button class="tab-btn" data-tab="c99">C99</button>
+            <button class="tab-btn" data-tab="tokens">Tokens</button>
+          </div>
+        </div>
+        <div id="consoleOut" class="terminal"></div>
+      </section>
+    </div>
+
+    <footer class="status">
+      <div>الحالة: <strong id="statusText">جاهز للتشغيل</strong></div>
+      <div>النواة الكاملة مكتوبة بلغة Rust بدون مكتبات خارجية • اختصار التشغيل: <strong>Ctrl + Enter</strong></div>
+    </footer>
+  </div>
+
+  <script>
+    const EXAMPLES = {
+      hello_ar: `# ريناد v0.6.1 — مثال بالعربية
+الاسم = "ريناد"
+الإصدار = 0.61
+
+دالة رحب(هدف, رقم_الإصدار):
+    اطبع("أهلاً بك في لغة " + هدف + " الإصدار " + نص(رقم_الإصدار))
+
+دالة مضروب(ن):
+    إذا ن <= 1:
+        أرجع 1
+    وإلا:
+        أرجع ن * مضروب(ن - 1)
+
+رحب(الاسم, الإصدار)
+
+عداد = 1
+طالما عداد <= 5:
+    اطبع("مضروب(" + نص(عداد) + ") = " + نص(مضروب(عداد)))
+    عداد = عداد + 1`,
+
+      hello_en: `# Renad v0.6.1 — English Core Example
+name = "Renad"
+version = 0.61
+
+fn greet(target, ver):
+    print("Welcome to " + target + " v" + str(ver))
+
+fn factorial(n):
+    if n <= 1:
+        return 1
+    else:
+        return n * factorial(n - 1)
+
+greet(name, version)
+
+i = 1
+while i <= 5:
+    print("factorial(" + str(i) + ") = " + str(factorial(i)))
+    i = i + 1`,
+
+      lists_ar: `# المصفوفات وحلقات لكل والفهرسة
+متغير أرقام: مصفوفة = [10, 20, 30, 40]
+أرقام[1] = 25
+أرقام = أضف(أرقام, 50)
+
+اطبع("المصفوفة:", أرقام)
+اطبع("الطول:", طول(أرقام))
+
+متغير مجموع: رقم = 0
+لكل س في أرقام:
+    إذا س == 30:
+        تابع
+    إذا س > 45:
+        توقف
+    مجموع = مجموع + س
+
+اطبع("المجموع المصفّى:", مجموع)`,
+
+      maps_ar: `# القواميس (Maps) والمفاتيح
+متغير مستخدم: قاموس = {"الاسم": "ريناد", "الإصدار": 0.61, "سريع": صحيح}
+مستخدم["المسار"] = "Rust -> C99"
+
+اطبع("القاموس:", مستخدم)
+اطبع("النوع:", نوع(مستخدم))
+اطبع("المفاتيح:", مفاتيح(مستخدم))
+
+دالة m_label(ك):
+    أرجع ك + " -> "
+
+لكل م في مفاتيح(مستخدم):
+    اطبع(m_label(م) + مستخدم[م])`,
+
+      type_err: `# اختبار فاحص الأنواع الثابت
+متغير الاسم: نص = "ريناد"
+متغير العدد: رقم = "هذا نص وليس رقماً!"
+اطبع(الاسم, العدد)`
+    };
+
+    const EN_TO_AR = {
+      let: "متغير", fn: "دالة", return: "أرجع", if: "إذا", elif: "وإذا", else: "وإلا",
+      while: "طالما", for: "لكل", in: "في", break: "توقف", continue: "تابع",
+      import: "استيراد", true: "صحيح", false: "خطأ", null: "فارغ",
+      and: "و", or: "أو", not: "ليس",
+      print: "اطبع", len: "طول", keys: "مفاتيح", push: "أضف",
+      str: "نص", num: "رقم", type: "نوع",
+      abs: "مطلق", sqrt: "جذر", floor: "أرضية", ceil: "سقف", input: "أدخل"
+    };
+
+    const AR_TO_EN = {
+      "متغير": "let", "دالة": "fn", "أرجع": "return", "ارجع": "return",
+      "إذا": "if", "اذا": "if", "وإذا": "elif", "واذا": "elif", "وإلا": "else", "والا": "else",
+      "طالما": "while", "لكل": "for", "في": "in", "توقف": "break",
+      "تابع": "continue", "استيراد": "import", "صحيح": "true",
+      "خطأ": "false", "خطا": "false", "فارغ": "null", "و": "and",
+      "أو": "or", "او": "or", "ليس": "not",
+      "اطبع": "print", "طول": "len", "مفاتيح": "keys",
+      "أضف": "push", "اضف": "push", "نص": "str", "رقم": "num", "نوع": "type",
+      "مطلق": "abs", "جذر": "sqrt", "أرضية": "floor", "ارضية": "floor", "سقف": "ceil",
+      "أدخل": "input", "ادخل": "input"
+    };
+
+    const BUILTINS_EN = new Set(["print", "len", "keys", "push", "str", "num", "type", "abs", "sqrt", "floor", "ceil", "input"]);
+    const KW_MAP = {};
+    Object.entries(AR_TO_EN).forEach(([ar, en]) => {
+      if (!BUILTINS_EN.has(en)) KW_MAP[ar] = en;
+    });
+    Object.keys(EN_TO_AR).forEach(k => {
+      if (!BUILTINS_EN.has(k)) KW_MAP[k] = k;
+    });
+
+    const isIdentStart = c => c === "_" || /[\p{L}]/u.test(c);
+    const isIdentCont = c => c === "_" || /[\p{L}\p{N}]/u.test(c);
+
+    function tokenize(source) {
+      const tokens = [];
+      const indentStack = [0];
+      let i = 0, line = 1, col = 1, atLineStart = true;
+
+      while (i < source.length) {
+        if (atLineStart) {
+          let spaces = 0;
+          while (i < source.length && (source[i] === " " || source[i] === "\t" || source[i] === "\r")) {
+            if (source[i] === " ") spaces += 1;
+            else if (source[i] === "\t") spaces += 4;
+            i++; col++;
+          }
+          if (i >= source.length) break;
+          if (source[i] === "\n") { i++; line++; col = 1; continue; }
+          if (source[i] === "#") { while (i < source.length && source[i] !== "\n") i++; continue; }
+          const top = indentStack[indentStack.length - 1];
+          if (spaces > top) { indentStack.push(spaces); tokens.push({ type: "INDENT", value: "", line, col: 1 }); }
+          else if (spaces < top) {
+            while (indentStack.length && indentStack[indentStack.length - 1] > spaces) {
+              indentStack.pop();
+              tokens.push({ type: "DEDENT", value: "", line, col: 1 });
+            }
+            if (indentStack[indentStack.length - 1] !== spaces) {
+              throw new Error(`خطأ مسافة بادئة [سطر ${line}]`);
+            }
+          }
+          atLineStart = false;
+        }
+
+        const ch = source[i];
+        if (ch === " " || ch === "\t" || ch === "\r") { i++; col++; continue; }
+        if (ch === "#") { while (i < source.length && source[i] !== "\n") i++; continue; }
+        if (ch === "\n") {
+          if (tokens.length && tokens[tokens.length - 1].type !== "NEWLINE" && tokens[tokens.length - 1].type !== "INDENT") {
+            tokens.push({ type: "NEWLINE", value: "\\n", line, col });
+          }
+          i++; line++; col = 1; atLineStart = true; continue;
+        }
+
+        const two = source.slice(i, i + 2);
+        if (["==", "!=", "<=", ">="].includes(two)) {
+          tokens.push({ type: two, value: two, line, col });
+          i += 2; col += 2; continue;
+        }
+        if ("+-*/%=<>()[]:,{}".includes(ch)) {
+          tokens.push({ type: ch, value: ch, line, col });
+          i++; col++; continue;
+        }
+        if (ch === '"' || ch === "'") {
+          const q = ch; let str = ""; const sl = line, sc = col; i++; col++;
+          while (i < source.length && source[i] !== q) {
+            if (source[i] === "\\" && i + 1 < source.length) {
+              const n = source[i + 1];
+              str += n === "n" ? "\n" : n === "t" ? "\t" : n;
+              i += 2; col += 2;
+            } else {
+              if (source[i] === "\n") { line++; col = 1; } else col++;
+              str += source[i++];
+            }
+          }
+          if (i >= source.length) throw new Error(`نص غير مغلق [سطر ${sl}]`);
+          i++; col++;
+          tokens.push({ type: "STR", value: str, line: sl, col: sc });
+          continue;
+        }
+        if (/[0-9]/.test(ch)) {
+          let raw = ""; const nl = line, nc = col;
+          while (i < source.length && /[0-9.]/.test(source[i])) { raw += source[i++]; col++; }
+          tokens.push({ type: "NUM", value: parseFloat(raw), raw, line: nl, col: nc });
+          continue;
+        }
+        if (isIdentStart(ch)) {
+          let word = ""; const wl = line, wc = col;
+          while (i < source.length && isIdentCont(source[i])) { word += source[i++]; col++; }
+          if (KW_MAP[word]) tokens.push({ type: KW_MAP[word].toUpperCase(), value: word, line: wl, col: wc });
+          else tokens.push({ type: "IDENT", value: word, line: wl, col: wc });
+          continue;
+        }
+        throw new Error(`رمز غير معروف '${ch}' [سطر ${line}]`);
+      }
+
+      if (tokens.length && !["NEWLINE", "DEDENT"].includes(tokens[tokens.length - 1].type)) {
+        tokens.push({ type: "NEWLINE", value: "\\n", line, col });
+      }
+      while (indentStack.length > 1) {
+        indentStack.pop();
+        tokens.push({ type: "DEDENT", value: "", line, col });
+      }
+      tokens.push({ type: "EOF", value: "", line, col });
+      return tokens;
+    }
+
+    function parse(tokens) {
+      let pos = 0;
+      const peek = (o = 0) => tokens[pos + o] || tokens[tokens.length - 1];
+      const adv = () => tokens[pos++];
+      const match = t => { if (peek().type === t) { adv(); return true; } return false; };
+      const expect = (t, msg) => {
+        if (peek().type === t) return adv();
+        throw new Error(`خطأ نحوي [سطر ${peek().line}]: ${msg} (وُجد '${peek().value}')`);
+      };
+      const skipNL = () => { while (match("NEWLINE")) {} };
+      const endLine = () => { if (peek().type !== "EOF" && peek().type !== "DEDENT") expect("NEWLINE", "المتوقع نهاية السطر"); };
+
+      function parseBlock() {
+        expect("NEWLINE", "المتوقع سطر جديد بعد ':'");
+        expect("INDENT", "المتوقع مسافة بادئة داخل الكتلة");
+        const stmts = [];
+        skipNL();
+        while (peek().type !== "DEDENT" && peek().type !== "EOF") {
+          stmts.push(parseStmt());
+          skipNL();
+        }
+        expect("DEDENT", "نهاية كتلة غير مكتملة");
+        return stmts;
+      }
+
+      function parseStmt() {
+        const t = peek();
+        if (t.type === "LET") {
+          adv();
+          const name = expect("IDENT", "المتوقع اسم متغير").value;
+          let typeAnn = null;
+          if (match(":")) typeAnn = expect("IDENT", "المتوقع اسم نوع").value;
+          expect("=", "المتوقع '='");
+          const value = parseExpr();
+          endLine();
+          return { kind: "assign", name, typeAnn, value, explicit: true, line: t.line };
+        }
+        if (t.type === "IF") {
+          adv();
+          const branches = [];
+          const cond = parseExpr(); expect(":", "المتوقع ':'");
+          branches.push([cond, parseBlock()]);
+          while (match("ELIF")) {
+            const econd = parseExpr(); expect(":", "المتوقع ':'");
+            branches.push([econd, parseBlock()]);
+          }
+          let elseBody = null;
+          if (match("ELSE")) { expect(":", "المتوقع ':'"); elseBody = parseBlock(); }
+          return { kind: "if", branches, elseBody, line: t.line };
+        }
+        if (t.type === "WHILE") {
+          adv();
+          const cond = parseExpr(); expect(":", "المتوقع ':'");
+          const body = parseBlock();
+          return { kind: "while", cond, body, line: t.line };
+        }
+        if (t.type === "FOR") {
+          adv();
+          const v = expect("IDENT", "المتوقع اسم متغير").value;
+          expect("IN", "المتوقع 'in' أو 'في'");
+          const iter = parseExpr(); expect(":", "المتوقع ':'");
+          const body = parseBlock();
+          return { kind: "for", var: v, iter, body, line: t.line };
+        }
+        if (t.type === "BREAK") { adv(); endLine(); return { kind: "break", line: t.line }; }
+        if (t.type === "CONTINUE") { adv(); endLine(); return { kind: "continue", line: t.line }; }
+        if (t.type === "FN") {
+          adv();
+          const name = expect("IDENT", "المتوقع اسم دالة").value;
+          expect("(", "المتوقع '('");
+          const params = [];
+          if (peek().type !== ")") {
+            do { params.push(expect("IDENT", "المتوقع اسم معامل").value); } while (match(","));
+          }
+          expect(")", "المتوقع ')'");
+          expect(":", "المتوقع ':'");
+          const body = parseBlock();
+          return { kind: "fn", name, params, body, line: t.line };
+        }
+        if (t.type === "RETURN") {
+          adv();
+          const value = (peek().type === "NEWLINE" || peek().type === "EOF") ? null : parseExpr();
+          endLine();
+          return { kind: "return", value, line: t.line };
+        }
+        if (t.type === "IDENT" && peek(1).type === "=") {
+          const name = adv().value; adv();
+          const value = parseExpr(); endLine();
+          return { kind: "assign", name, typeAnn: null, value, explicit: false, line: t.line };
+        }
+        if (t.type === "IDENT" && peek(1).type === ":") {
+          const name = adv().value; adv();
+          const typeAnn = expect("IDENT", "المتوقع اسم نوع").value;
+          expect("=", "المتوقع '='");
+          const value = parseExpr(); endLine();
+          return { kind: "assign", name, typeAnn, value, explicit: false, line: t.line };
+        }
+        const expr = parseExpr();
+        if (match("=") && expr.kind === "index" && expr.target.kind === "ident") {
+          const value = parseExpr(); endLine();
+          return { kind: "indexAssign", target: expr.target.name, index: expr.index, value, line: t.line };
+        }
+        endLine();
+        return { kind: "expr", expr, line: t.line };
+      }
+
+      const parseExpr = () => parseOr();
+      function parseOr() { let e = parseAnd(); while (match("OR")) e = { kind: "bin", op: "or", left: e, right: parseAnd() }; return e; }
+      function parseAnd() { let e = parseEq(); while (match("AND")) e = { kind: "bin", op: "and", left: e, right: parseEq() }; return e; }
+      function parseEq() {
+        let e = parseCmp();
+        while (["==", "!="].includes(peek().type)) { const op = adv().type; e = { kind: "bin", op, left: e, right: parseCmp() }; }
+        return e;
+      }
+      function parseCmp() {
+        let e = parseTerm();
+        while (["<", "<=", ">", ">="].includes(peek().type)) { const op = adv().type; e = { kind: "bin", op, left: e, right: parseTerm() }; }
+        return e;
+      }
+      function parseTerm() {
+        let e = parseFactor();
+        while (["+", "-"].includes(peek().type)) { const op = adv().type; e = { kind: "bin", op, left: e, right: parseFactor() }; }
+        return e;
+      }
+      function parseFactor() {
+        let e = parseUnary();
+        while (["*", "/", "%"].includes(peek().type)) { const op = adv().type; e = { kind: "bin", op, left: e, right: parseUnary() }; }
+        return e;
+      }
+      function parseUnary() {
+        if (match("-")) return { kind: "unary", op: "-", right: parseUnary() };
+        if (match("NOT")) return { kind: "unary", op: "not", right: parseUnary() };
+        return parsePostfix();
+      }
+      function parsePostfix() {
+        let e = parsePrimary();
+        while (match("[")) {
+          const idx = parseExpr();
+          expect("]", "المتوقع ']'");
+          e = { kind: "index", target: e, index: idx };
+        }
+        return e;
+      }
+      function parsePrimary() {
+        const t = adv();
+        if (t.type === "NUM") return { kind: "num", value: t.value };
+        if (t.type === "STR") return { kind: "str", value: t.value };
+        if (t.type === "TRUE") return { kind: "bool", value: true };
+        if (t.type === "FALSE") return { kind: "bool", value: false };
+        if (t.type === "NULL") return { kind: "null" };
+        if (t.type === "[") {
+          const items = [];
+          if (peek().type !== "]") { do { items.push(parseExpr()); } while (match(",")); }
+          expect("]", "المتوقع ']'");
+          return { kind: "list", items };
+        }
+        if (t.type === "{") {
+          const pairs = [];
+          if (peek().type !== "}") {
+            do {
+              const k = parseExpr(); expect(":", "المتوقع ':'");
+              const v = parseExpr(); pairs.push([k, v]);
+            } while (match(","));
+          }
+          expect("}", "المتوقع '}'");
+          return { kind: "map", pairs };
+        }
+        if (t.type === "IDENT") {
+          if (match("(")) {
+            const args = [];
+            if (peek().type !== ")") { do { args.push(parseExpr()); } while (match(",")); }
+            expect(")", "المتوقع ')'");
+            return { kind: "call", name: t.value, args, line: t.line };
+          }
+          return { kind: "ident", name: t.value };
+        }
+        if (t.type === "(") {
+          const e = parseExpr(); expect(")", "المتوقع ')'");
+          return e;
+        }
+        throw new Error(`خطأ نحوي [سطر ${t.line}]: تعبير غير متوقع '${t.value}'`);
+      }
+
+      const stmts = [];
+      skipNL();
+      while (peek().type !== "EOF") { stmts.push(parseStmt()); skipNL(); }
+      return stmts;
+    }
+
+    function normType(name) {
+      const m = {
+        num: "num", int: "num", float: "num", number: "num", "رقم": "num",
+        str: "str", string: "str", "نص": "str",
+        bool: "bool", "منطقي": "bool",
+        list: "list", array: "list", "مصفوفة": "list",
+        map: "map", dict: "map", "قاموس": "map",
+        null: "null", "فارغ": "null",
+        any: "any", "أي": "any", "اي": "any"
+      };
+      return m[name] || null;
+    }
+
+    function typeCheck(stmts) {
+      const errors = [];
+      const env = new Map();
+      const compat = (a, b) => a === "any" || b === "any" || a === b;
+      const infer = e => {
+        if (e.kind === "num") return "num";
+        if (e.kind === "str") return "str";
+        if (e.kind === "bool") return "bool";
+        if (e.kind === "null") return "null";
+        if (e.kind === "list") return "list";
+        if (e.kind === "map") return "map";
+        if (e.kind === "ident") return env.get(e.name) || "any";
+        if (e.kind === "bin") {
+          const l = infer(e.left), r = infer(e.right);
+          if (e.op === "+") return (l === "str" || r === "str") ? "str" : (l === "list" && r === "list") ? "list" : "num";
+          if (["-", "*", "/", "%"].includes(e.op)) return "num";
+          if (["==", "!=", "<", "<=", ">", ">="].includes(e.op)) return "bool";
+        }
+        return "any";
+      };
+      const walk = list => list.forEach(s => {
+        if (s.kind === "assign") {
+          const act = infer(s.value);
+          if (s.typeAnn) {
+            const exp = normType(s.typeAnn);
+            if (!exp) errors.push(`خطأ نوع [سطر ${s.line}]: نوع غير معروف '${s.typeAnn}'`);
+            else if (!compat(exp, act)) errors.push(`خطأ نوع [سطر ${s.line}]: المتغير '${s.name}' متوقع '${exp}' لكن أُسند إليه '${act}'`);
+            env.set(s.name, exp || act);
+          } else {
+            env.set(s.name, act);
+          }
+        } else if (s.kind === "if") { s.branches.forEach(([, b]) => walk(b)); if (s.elseBody) walk(s.elseBody); }
+        else if (s.kind === "while" || s.kind === "for" || s.kind === "fn") walk(s.body);
+      });
+      walk(stmts);
+      return errors;
+    }
+
+    function fmtVal(v) {
+      if (v === null || v === undefined) return "null";
+      if (Array.isArray(v)) return "[" + v.map(fmtVal).join(", ") + "]";
+      if (v instanceof Map) {
+        const parts = [];
+        v.forEach((val, key) => parts.push(`"${key}": ${fmtVal(val)}`));
+        return "{" + parts.join(", ") + "}";
+      }
+      if (typeof v === "boolean") return v ? "true" : "false";
+      if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v);
+      return String(v);
+    }
+
+    function runRenad(stmts) {
+      const output = [];
+      const scopes = [new Map()];
+      const getVar = n => { for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i].has(n)) return scopes[i].get(n); throw new Error(`المتغير '${n}' غير معرّف`); };
+      const setVar = (n, v, exp) => {
+        if (!exp) { for (let i = scopes.length - 1; i >= 0; i--) if (scopes[i].has(n)) { scopes[i].set(n, v); return; } }
+        scopes[scopes.length - 1].set(n, v);
+      };
+      const truthy = v => v instanceof Map ? v.size > 0 : Array.isArray(v) ? v.length > 0 : Boolean(v);
+
+      function evalExpr(e) {
+        if (e.kind === "num" || e.kind === "str" || e.kind === "bool") return e.value;
+        if (e.kind === "null") return null;
+        if (e.kind === "ident") return getVar(e.name);
+        if (e.kind === "list") return e.items.map(evalExpr);
+        if (e.kind === "map") { const m = new Map(); e.pairs.forEach(([k, v]) => m.set(fmtVal(evalExpr(k)), evalExpr(v))); return m; }
+        if (e.kind === "index") {
+          const t = evalExpr(e.target), i = evalExpr(e.index);
+          if (Array.isArray(t)) return t[i];
+          if (t instanceof Map) return t.get(fmtVal(i));
+          if (typeof t === "string") return [...t][i];
+          throw new Error("لا يمكن الفهرسة في هذا النوع");
+        }
+        if (e.kind === "unary") return e.op === "-" ? -evalExpr(e.right) : !truthy(evalExpr(e.right));
+        if (e.kind === "bin") {
+          if (e.op === "and") { const l = evalExpr(e.left); return truthy(l) ? evalExpr(e.right) : l; }
+          if (e.op === "or") { const l = evalExpr(e.left); return truthy(l) ? l : evalExpr(e.right); }
+          const l = evalExpr(e.left), r = evalExpr(e.right);
+          if (e.op === "+") {
+            if (Array.isArray(l) && Array.isArray(r)) return [...l, ...r];
+            if (typeof l === "string" || typeof r === "string") return fmtVal(l) + fmtVal(r);
+            return l + r;
+          }
+          if (e.op === "-") return l - r;
+          if (e.op === "*") return l * r;
+          if (e.op === "/") { if (r === 0) throw new Error("القسمة على صفر"); return l / r; }
+          if (e.op === "%") return l % r;
+          if (e.op === "==") return (typeof l === "number" && typeof r === "number") ? Math.abs(l - r) < 1e-12 : l === r;
+          if (e.op === "!=") return (typeof l === "number" && typeof r === "number") ? Math.abs(l - r) >= 1e-12 : l !== r;
+          if (e.op === "<") return l < r;
+          if (e.op === "<=") return l <= r;
+          if (e.op === ">") return l > r;
+          if (e.op === ">=") return l >= r;
+        }
+        if (e.kind === "call") {
+          const args = e.args.map(evalExpr);
+          if (e.name === "print" || e.name === "اطبع") { output.push(args.map(fmtVal).join(" ")); return null; }
+          if (e.name === "len" || e.name === "طول") return args[0] instanceof Map ? args[0].size : Array.isArray(args[0]) ? args[0].length : [...String(args[0])].length;
+          if (e.name === "keys" || e.name === "مفاتيح") return Array.from(args[0].keys());
+          if (e.name === "push" || e.name === "أضف" || e.name === "اضف") return [...args[0], args[1]];
+          if (e.name === "str" || e.name === "نص") return fmtVal(args[0]);
+          if (e.name === "num" || e.name === "رقم") return Number(args[0]);
+          if (e.name === "type" || e.name === "نوع") return args[0] === null ? "null" : Array.isArray(args[0]) ? "list" : args[0] instanceof Map ? "map" : typeof args[0];
+          if (e.name === "abs" || e.name === "مطلق") return Math.abs(Number(args[0]));
+          if (e.name === "sqrt" || e.name === "جذر") { const n = Number(args[0]); if (n < 0) throw new Error("دالة الجذر تتطلب عدداً غير سالب"); return Math.sqrt(n); }
+          if (e.name === "floor" || e.name === "أرضية" || e.name === "ارضية") return Math.floor(Number(args[0]));
+          if (e.name === "ceil" || e.name === "سقف") return Math.ceil(Number(args[0]));
+          if (e.name === "input" || e.name === "أدخل" || e.name === "ادخل") return window.prompt(args[0] != null ? fmtVal(args[0]) : "") ?? "";
+          const fn = getVar(e.name);
+          const local = new Map();
+          fn.params.forEach((p, idx) => local.set(p, args[idx]));
+          scopes.push(local);
+          const res = execBlock(fn.body);
+          scopes.pop();
+          return res && res.flow === "return" ? res.val : null;
+        }
+      }
+
+      function execBlock(list) {
+        for (const s of list) {
+          if (s.kind === "assign") setVar(s.name, evalExpr(s.value), s.explicit);
+          else if (s.kind === "indexAssign") {
+            const t = getVar(s.target), i = evalExpr(s.index), v = evalExpr(s.value);
+            if (Array.isArray(t)) t[i] = v;
+            else if (t instanceof Map) t.set(fmtVal(i), v);
+          } else if (s.kind === "expr") evalExpr(s.expr);
+          else if (s.kind === "if") {
+            let matched = false;
+            for (const [cond, body] of s.branches) {
+              if (truthy(evalExpr(cond))) {
+                matched = true;
+                const r = execBlock(body);
+                if (r) return r;
+                break;
+              }
+            }
+            if (!matched && s.elseBody) {
+              const r = execBlock(s.elseBody);
+              if (r) return r;
+            }
+          } else if (s.kind === "while") {
+            let guard = 0;
+            while (truthy(evalExpr(s.cond))) {
+              if (++guard > 10000) throw new Error("تجاوز الحد الأقصى للتكرار");
+              const r = execBlock(s.body);
+              if (r && r.flow === "break") break;
+              if (r && r.flow === "return") return r;
+            }
+          } else if (s.kind === "for") {
+            const it = evalExpr(s.iter);
+            const items = it instanceof Map ? Array.from(it.keys()) : Array.isArray(it) ? it : [...String(it)];
+            for (const x of items) {
+              setVar(s.var, x, false);
+              const r = execBlock(s.body);
+              if (r && r.flow === "break") break;
+              if (r && r.flow === "return") return r;
+            }
+          } else if (s.kind === "break") return { flow: "break" };
+          else if (s.kind === "continue") return { flow: "continue" };
+          else if (s.kind === "fn") setVar(s.name, s, true);
+          else if (s.kind === "return") return { flow: "return", val: s.value ? evalExpr(s.value) : null };
+        }
+        return null;
+      }
+
+      execBlock(stmts);
+      return output;
+    }
+
+    function translateCode(source, toArabic) {
+      const map = toArabic ? EN_TO_AR : AR_TO_EN;
+      let out = "", i = 0;
+      while (i < source.length) {
+        const ch = source[i];
+        if (ch === "#") { while (i < source.length && source[i] !== "\n") out += source[i++]; continue; }
+        if (ch === '"' || ch === "'") {
+          const q = ch; out += source[i++];
+          while (i < source.length) {
+            const c = source[i++]; out += c;
+            if (c === "\\" && i < source.length) out += source[i++];
+            else if (c === q) break;
+          }
+          continue;
+        }
+        if (isIdentStart(ch)) {
+          let w = "";
+          while (i < source.length && isIdentCont(source[i])) w += source[i++];
+          out += map[w] || w;
+          continue;
+        }
+        out += source[i++];
+      }
+      return out;
+    }
+
+    function emitCPreview(stmts) {
+      const mangle = n => /^[A-Za-z_][A-Za-z0-9_]*$/.test(n) ? `rn_id_${n}` : `rn_u_${Math.abs([...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 999}`;
+      const expr = e => {
+        if (e.kind === "num") return `rn_num(${e.value})`;
+        if (e.kind === "str") return `rn_str_lit("${e.value.replace(/"/g, '\\"')}")`;
+        if (e.kind === "bool") return `rn_bool(${e.value ? 1 : 0})`;
+        if (e.kind === "null") return "rn_null()";
+        if (e.kind === "ident") return mangle(e.name);
+        if (e.kind === "bin") return `rn_op_${e.op.replace(/\W/g, "x")}(${expr(e.left)}, ${expr(e.right)})`;
+        if (e.kind === "call") {
+          const a = e.args.map(expr).join(", ");
+          if (e.name === "print" || e.name === "اطبع") return `rn_print(${a})`;
+          return `${mangle(e.name)}(${a})`;
+        }
+        return "rn_null()";
+      };
+      const lines = ["/* Renad v0.6.1 — ISO C99 Preview (GCC / Clang) */", "#include \"renad_runtime.h\"", ""];
+      stmts.filter(s => s.kind === "fn").forEach(f => {
+        lines.push(`static RnVal ${mangle(f.name)}(${f.params.map(p => `RnVal ${mangle(p)}`).join(", ")}) {`);
+        f.body.forEach(bs => {
+          if (bs.kind === "return") lines.push(`    return ${bs.value ? expr(bs.value) : "rn_null()"};`);
+          else if (bs.kind === "expr") lines.push(`    ${expr(bs.expr)};`);
+          else lines.push(`    /* ${bs.kind} block */`);
+        });
+        lines.push("    return rn_null();\n}\n");
+      });
+      lines.push("int main(void) {\n    rn_arena_init();");
+      stmts.filter(s => s.kind !== "fn").forEach(s => {
+        if (s.kind === "assign") lines.push(`    RnVal ${mangle(s.name)} = ${expr(s.value)};${s.typeAnn ? ` /* : ${s.typeAnn} */` : ""}`);
+        else if (s.kind === "expr") lines.push(`    ${expr(s.expr)};`);
+        else lines.push(`    /* ${s.kind} statement */`);
+      });
+      lines.push("    rn_arena_free();\n    return 0;\n}");
+      return lines.join("\n");
+    }
+
+    const editor = document.getElementById("codeEditor");
+    const consoleOut = document.getElementById("consoleOut");
+    const statusText = document.getElementById("statusText");
+    const exampleSelect = document.getElementById("exampleSelect");
+    let currentTab = "output";
+    let lastBuffers = { output: "", c99: "", tokens: "" };
+
+    function renderTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      consoleOut.innerHTML = lastBuffers[tab] || '<span class="dim">// لا يوجد مخرج بعد. اضغط Run أو أحد الأزرار بالأعلى.</span>';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function executeCurrent() {
+      try {
+        const tokens = tokenize(editor.value);
+        lastBuffers.tokens = tokens.map(t => `<span class="dim">[L${t.line}]</span> <span class="acc">${escapeHtml(t.type)}</span> ${escapeHtml(JSON.stringify(t.value))}`).join("\n");
+        const stmts = parse(tokens);
+        const errs = typeCheck(stmts);
+        lastBuffers.c99 = escapeHtml(emitCPreview(stmts));
+        if (errs.length) {
+          lastBuffers.output = errs.map(e => `<span class="err">✗ ${escapeHtml(e)}</span>`).join("\n");
+          statusText.textContent = `وُجدت ${errs.length} أخطاء في الأنواع`;
+          renderTab("output");
+          return;
+        }
+        const out = runRenad(stmts);
+        lastBuffers.output = `<span class="ok">✓ تم التنفيذ بنجاح (Renad v0.6.1)</span>\n\n` + out.map(escapeHtml).join("\n");
+        statusText.textContent = "تم التنفيذ بنجاح";
+        renderTab("output");
+      } catch (err) {
+        lastBuffers.output = `<span class="err">✗ ${escapeHtml(err.message)}</span>`;
+        statusText.textContent = "حدث خطأ أثناء التنفيذ";
+        renderTab("output");
+      }
+    }
+
+    function checkCurrent() {
+      try {
+        const stmts = parse(tokenize(editor.value));
+        const errs = typeCheck(stmts);
+        if (errs.length) {
+          lastBuffers.output = errs.map(e => `<span class="err">✗ ${escapeHtml(e)}</span>`).join("\n");
+          statusText.textContent = `فحص الأنواع: ${errs.length} أخطاء`;
+        } else {
+          lastBuffers.output = `<span class="ok">✓ فحص الأنواع سليم: لا توجد أخطاء.</span>`;
+          statusText.textContent = "فحص الأنواع سليم";
+        }
+        renderTab("output");
+      } catch (err) {
+        lastBuffers.output = `<span class="err">✗ ${escapeHtml(err.message)}</span>`;
+        statusText.textContent = "خطأ نحوي";
+        renderTab("output");
+      }
+    }
+
+    function emitCCurrent() {
+      try {
+        const stmts = parse(tokenize(editor.value));
+        lastBuffers.c99 = escapeHtml(emitCPreview(stmts));
+        statusText.textContent = "تم توليد معاينة C99";
+        renderTab("c99");
+      } catch (err) {
+        lastBuffers.output = `<span class="err">✗ ${escapeHtml(err.message)}</span>`;
+        renderTab("output");
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", executeCurrent);
+    document.getElementById("checkBtn").addEventListener("click", checkCurrent);
+    document.getElementById("cBtn").addEventListener("click", emitCCurrent);
+    document.getElementById("translateBtn").addEventListener("click", () => {
+      const hasArabicKw = /(دالة|إذا|وإذا|أرجع|اطبع|متغير|لكل|طالما)/.test(editor.value);
+      editor.value = translateCode(editor.value, !hasArabicKw);
+      statusText.textContent = hasArabicKw ? "تم التحويل إلى الصياغة العالمية (EN)" : "تم التحويل إلى الصياغة العربية (AR)";
+    });
+    document.getElementById("fmtBtn").addEventListener("click", () => {
+      const lines = editor.value.replace(/\t/g, "    ").split("\n").map(l => l.replace(/\s+$/, ""));
+      editor.value = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+      statusText.textContent = "تم تنسيق الكود";
+    });
+    document.getElementById("dirBtn").addEventListener("click", () => {
+      editor.classList.toggle("rtl-mode");
+    });
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      lastBuffers = { output: "", c99: "", tokens: "" };
+      renderTab(currentTab);
+      statusText.textContent = "تم مسح المخرجات";
+    });
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => renderTab(btn.dataset.tab));
+    });
+    exampleSelect.addEventListener("change", () => {
+      editor.value = EXAMPLES[exampleSelect.value];
+      executeCurrent();
+    });
+    editor.addEventListener("keydown", e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); executeCurrent(); }
+    });
+
+    editor.value = EXAMPLES.hello_ar;
+    executeCurrent();
+  </script>
+</body>
+</html>

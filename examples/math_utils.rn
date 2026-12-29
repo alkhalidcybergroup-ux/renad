@@ -1,0 +1,7 @@
+# Reusable module imported by both English & Arabic Renad programs
+
+fn square(x):
+    return x * x
+
+دالة مكعب(س):
+    أرجع س * س * س

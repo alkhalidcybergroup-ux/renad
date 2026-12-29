@@ -1,0 +1,8 @@
+[package]
+name = "renad"
+version = "0.6.1"
+edition = "2021"
+description = "Renad (ريناد) v0.6.1 — dual-syntax (EN/AR) language with static type checker, stdlib, arena-managed C99 codegen, and formatter"
+license = "MIT"
+
+[dependencies]

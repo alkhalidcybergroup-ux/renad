@@ -1,0 +1,13 @@
+# Renad (ريناد) v0.4 — Modules (import) & Maps ({key: value})
+
+import "math_utils.rn"
+
+let user: map = {"name": "Renad", "version": 0.4, "score": 9}
+user["score"] = square(user["score"])
+
+print("User map:", user)
+print("Type:", type(user))
+print("Keys count:", len(user))
+
+for k in keys(user):
+    print(k + " -> " + str(user[k]))

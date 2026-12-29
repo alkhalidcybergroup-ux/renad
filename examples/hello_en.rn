@@ -1,0 +1,20 @@
+# Renad (ريناد) v0.1 — English Syntax Example
+
+name = "Renad"
+version = 0.1
+
+fn greet(target, ver):
+    print("Welcome to " + target + " v" + str(ver))
+
+fn factorial(n):
+    if n <= 1:
+        return 1
+    else:
+        return n * factorial(n - 1)
+
+greet(name, version)
+
+i = 1
+while i <= 5:
+    print("factorial(" + str(i) + ") = " + str(factorial(i)))
+    i = i + 1
