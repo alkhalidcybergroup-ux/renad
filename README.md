@@ -4,10 +4,11 @@
 
 **لغة برمجة ثنائية الصياغة (العربية + الإنجليزية) مكتوبة بلغة Rust بدون أي مكتبات خارجية**
 
-[[https://img.shields.io/badge/Live%20Playground-Try%20in%20Browser-e84e1b?style=for-the-badge]](https://alkhalidcybergroup-ux.github.io/renad/)
-[[https://img.shields.io/badge/Release-v0.6.1-15803d?style=for-the-badge]](https://github.com/alkhalidcybergroup-ux/renad/releases/tag/v0.6.1)
-[[https://img.shields.io/badge/License-MIT-blue?style=for-the-badge]](LICENSE)
-
+<p align="center">
+  <a href="https://alkhalidcybergroup-ux.github.io/renad/"><img src="https://img.shields.io/badge/Live%20Playground-Try%20in%20Browser-e84e1b?style=for-the-badge" alt="Live Playground" /></a>
+  <a href="https://github.com/alkhalidcybergroup-ux/renad/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/Release-v0.6.1-15803d?style=for-the-badge" alt="Release v0.6.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License MIT" /></a>
+</p>
 </div>
 
 <div dir="rtl">
