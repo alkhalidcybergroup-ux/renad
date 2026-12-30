@@ -105,7 +105,7 @@ pub fn keyword_to_english(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::Fn => Some("fn"),
         TokenKind::Return => Some("return"),
         TokenKind::If => Some("if"),
-        TokenKind::Elif => Some("وإذا"),
+        TokenKind::Elif => Some("elif"),
         TokenKind::Else => Some("else"),
         TokenKind::While => Some("while"),
         TokenKind::For => Some("for"),

@@ -194,11 +194,21 @@ impl Parser {
         let body = self.parse_block()?;
         let mut branches = vec![(cond, body)];
 
-        while self.match_kind(&TokenKind::Elif) {
-            let elif_cond = self.parse_expr()?;
-            self.expect(&TokenKind::Colon, "المتوقع ':' بعد شرط elif")?;
-            let elif_body = self.parse_block()?;
-            branches.push((elif_cond, elif_body));
+        loop {
+            if self.match_kind(&TokenKind::Elif)
+                || (self.check(&TokenKind::Else) && matches!(self.peek_at(1).kind, TokenKind::If))
+            {
+                if self.check(&TokenKind::Else) {
+                    self.advance();
+                    self.advance();
+                }
+                let elif_cond = self.parse_expr()?;
+                self.expect(&TokenKind::Colon, "المتوقع ':' بعد شرط elif / وإلا إذا")?;
+                let elif_body = self.parse_block()?;
+                branches.push((elif_cond, elif_body));
+            } else {
+                break;
+            }
         }
 
         let else_body = if self.match_kind(&TokenKind::Else) {
@@ -281,6 +291,9 @@ impl Parser {
                 if !self.match_kind(&TokenKind::Comma) {
                     break;
                 }
+                if self.check(&TokenKind::RParen) {
+                    break;
+                }
             }
         }
         self.expect(&TokenKind::RParen, "المتوقع ')' بعد معاملات الدالة")?;
@@ -297,7 +310,7 @@ impl Parser {
 
     fn parse_return_stmt(&mut self) -> Result<Stmt, String> {
         let ret_tok = self.advance().clone();
-        let value = if self.check(&TokenKind::Newline) || self.is_at_end() {
+        let value = if self.check(&TokenKind::Newline) || self.check(&TokenKind::Dedent) || self.is_at_end() {
             None
         } else {
             Some(self.parse_expr()?)
@@ -508,6 +521,9 @@ impl Parser {
                         if !self.match_kind(&TokenKind::Comma) {
                             break;
                         }
+                        if self.check(&TokenKind::RBracket) {
+                            break;
+                        }
                     }
                 }
                 self.expect(&TokenKind::RBracket, "المتوقع ']' لإغلاق المصفوفة")?;
@@ -524,6 +540,9 @@ impl Parser {
                         if !self.match_kind(&TokenKind::Comma) {
                             break;
                         }
+                        if self.check(&TokenKind::RBrace) {
+                            break;
+                        }
                     }
                 }
                 self.expect(&TokenKind::RBrace, "المتوقع '}' لإغلاق القاموس")?;
@@ -536,6 +555,9 @@ impl Parser {
                         loop {
                             args.push(self.parse_expr()?);
                             if !self.match_kind(&TokenKind::Comma) {
+                                break;
+                            }
+                            if self.check(&TokenKind::RParen) {
                                 break;
                             }
                         }

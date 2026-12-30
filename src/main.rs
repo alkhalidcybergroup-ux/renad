@@ -81,6 +81,12 @@ fn main() {
                 eprintln!("الاستخدام: renad emit-c <file.rn>");
                 process::exit(1);
             }
+            if let Err(errs) = check_file(&args[2]) {
+                for e in errs {
+                    eprintln!("{}", e);
+                }
+                process::exit(1);
+            }
             match compile_file_to_c(&args[2]) {
                 Ok(c_code) => print!("{}", c_code),
                 Err(err) => {
@@ -309,7 +315,7 @@ fn invoke_c_compiler(c_path: &str, output_bin: &str) -> Result<(), String> {
 }
 
 fn run_repl() {
-    println!("ريناد (Renad) v0.6.1 — اكتب 'exit' أو 'خروج' للإنهاء.");
+    println!("ريناد (Renad) v0.6.2 — اكتب 'exit' أو 'خروج' للإنهاء.");
     let mut interp = Interpreter::new();
     let stdin = io::stdin();
     let mut line = String::new();
@@ -349,7 +355,7 @@ fn read_file_or_exit(path: &str) -> String {
 fn print_help() {
     println!(
         "\
-ريناد (Renad) v0.6.1 — لغة برمجة ثنائية الصياغة مع فاحص أنواع ومولّد C99 ومنسّق كود
+ريناد (Renad) v0.6.2 — لغة برمجة ثنائية الصياغة مع فاحص أنواع ومولّد C99 ومنسّق كود
 
 الاستخدام:
   renad fmt <file.rn> [--write]     تنسيق ملف كود ريناد
@@ -461,5 +467,37 @@ mod tests {
         let c = gen.generate(&stmts);
         assert!(c.contains("rn_arena_init();"));
         assert!(c.contains("rn_arena_free();"));
+    }
+
+    #[test]
+    fn test_translate_elif_to_english_and_contextual_types() {
+        let ar = "متغير م: قاموس = {}\nإذا س == 1:\n    اطبع(1)\nوإذا س == 2:\n    اطبع(2)\n";
+        let en = translate_source(ar, TargetLang::English);
+        assert!(en.contains("elif "), "expected 'elif ', got: {}", en);
+        assert!(!en.contains("وإذا"), "Arabic elif leaked into English output");
+        assert!(en.contains(": map"), "expected contextual ': map'");
+    }
+
+    #[test]
+    fn test_multiline_brackets_and_trailing_comma() {
+        let src = "nums = [\n    1,\n    2,\n    3,\n]\nlen(nums)\n";
+        let mut interp = Interpreter::new();
+        let res = execute(src, &mut interp).unwrap();
+        assert_eq!(res.format_display(), "3");
+    }
+
+    #[test]
+    fn test_else_if_two_words_ar_and_en() {
+        let src = "x = 3\nإذا x == 1:\n    x = 10\nوإلا إذا x == 3:\n    x = 30\nوإلا:\n    x = 0\nx\n";
+        let mut interp = Interpreter::new();
+        let res = execute(src, &mut interp).unwrap();
+        assert_eq!(res.format_display(), "30");
+    }
+
+    #[test]
+    fn test_formatter_preserves_tabs_in_strings() {
+        let src = "fn f():\n\tmsg = \"a\tb\"\n\treturn msg\n";
+        let clean = format_source(src);
+        assert!(clean.contains("    msg = \"a\tb\""), "string tab should stay untouched: {}", clean);
     }
 }

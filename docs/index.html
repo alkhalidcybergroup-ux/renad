@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ريناد (Renad) v0.6.1 — Interactive Playground</title>
+  <title>ريناد (Renad) v0.6.2 — Interactive Playground</title>
   <style>
     :root {
       --bg: #f4f1ea;
@@ -267,7 +267,7 @@
   <div class="shell">
     <header class="header">
       <div class="brand">
-        <h1>RENAD <span>V0.6.1</span></h1>
+        <h1>RENAD <span>V0.6.2</span></h1>
         <div class="subtitle">بيئة التجربة التفاعلية — لغة برمجة ثنائية الصياغة (عربي / إنجليزي)</div>
       </div>
       <div class="badges">
@@ -326,9 +326,9 @@
 
   <script>
     const EXAMPLES = {
-      hello_ar: `# ريناد v0.6.1 — مثال بالعربية
+      hello_ar: `# ريناد v0.6.2 — مثال بالعربية
 الاسم = "ريناد"
-الإصدار = 0.61
+الإصدار = 0.62
 
 دالة رحب(هدف, رقم_الإصدار):
     اطبع("أهلاً بك في لغة " + هدف + " الإصدار " + نص(رقم_الإصدار))
@@ -346,9 +346,9 @@
     اطبع("مضروب(" + نص(عداد) + ") = " + نص(مضروب(عداد)))
     عداد = عداد + 1`,
 
-      hello_en: `# Renad v0.6.1 — English Core Example
+      hello_en: `# Renad v0.6.2 — English Core Example
 name = "Renad"
-version = 0.61
+version = 0.62
 
 fn greet(target, ver):
     print("Welcome to " + target + " v" + str(ver))
@@ -385,7 +385,7 @@ while i <= 5:
 اطبع("المجموع المصفّى:", مجموع)`,
 
       maps_ar: `# القواميس (Maps) والمفاتيح
-متغير مستخدم: قاموس = {"الاسم": "ريناد", "الإصدار": 0.61, "سريع": صحيح}
+متغير مستخدم: قاموس = {"الاسم": "ريناد", "الإصدار": 0.62, "سريع": صحيح}
 مستخدم["المسار"] = "Rust -> C99"
 
 اطبع("القاموس:", مستخدم)
@@ -411,7 +411,7 @@ while i <= 5:
       and: "و", or: "أو", not: "ليس",
       print: "اطبع", len: "طول", keys: "مفاتيح", push: "أضف",
       str: "نص", num: "رقم", type: "نوع",
-      abs: "مطلق", sqrt: "جذر", floor: "أرضية", ceil: "سقف", input: "أدخل"
+      abs: "مطلق", sqrt: "جذر", floor: "أرضية", ceil: "سقف", input: "أدخل", read_file: "اقرأ_ملف", write_file: "اكتب_ملف"
     };
 
     const AR_TO_EN = {
@@ -424,10 +424,10 @@ while i <= 5:
       "اطبع": "print", "طول": "len", "مفاتيح": "keys",
       "أضف": "push", "اضف": "push", "نص": "str", "رقم": "num", "نوع": "type",
       "مطلق": "abs", "جذر": "sqrt", "أرضية": "floor", "ارضية": "floor", "سقف": "ceil",
-      "أدخل": "input", "ادخل": "input"
+      "أدخل": "input", "ادخل": "input", "اقرأ_ملف": "read_file", "اقرا_ملف": "read_file", "اكتب_ملف": "write_file"
     };
 
-    const BUILTINS_EN = new Set(["print", "len", "keys", "push", "str", "num", "type", "abs", "sqrt", "floor", "ceil", "input"]);
+    const BUILTINS_EN = new Set(["print", "len", "keys", "push", "str", "num", "type", "abs", "sqrt", "floor", "ceil", "input", "read_file", "write_file"]);
     const KW_MAP = {};
     Object.entries(AR_TO_EN).forEach(([ar, en]) => {
       if (!BUILTINS_EN.has(en)) KW_MAP[ar] = en;
@@ -442,10 +442,10 @@ while i <= 5:
     function tokenize(source) {
       const tokens = [];
       const indentStack = [0];
-      let i = 0, line = 1, col = 1, atLineStart = true;
+      let i = 0, line = 1, col = 1, atLineStart = true, depth = 0;
 
       while (i < source.length) {
-        if (atLineStart) {
+        if (atLineStart && depth === 0) {
           let spaces = 0;
           while (i < source.length && (source[i] === " " || source[i] === "\t" || source[i] === "\r")) {
             if (source[i] === " ") spaces += 1;
@@ -473,10 +473,13 @@ while i <= 5:
         if (ch === " " || ch === "\t" || ch === "\r") { i++; col++; continue; }
         if (ch === "#") { while (i < source.length && source[i] !== "\n") i++; continue; }
         if (ch === "\n") {
-          if (tokens.length && tokens[tokens.length - 1].type !== "NEWLINE" && tokens[tokens.length - 1].type !== "INDENT") {
-            tokens.push({ type: "NEWLINE", value: "\\n", line, col });
+          if (depth === 0) {
+            if (tokens.length && tokens[tokens.length - 1].type !== "NEWLINE" && tokens[tokens.length - 1].type !== "INDENT") {
+              tokens.push({ type: "NEWLINE", value: "\\n", line, col });
+            }
+            atLineStart = true;
           }
-          i++; line++; col = 1; atLineStart = true; continue;
+          i++; line++; col = 1; continue;
         }
 
         const two = source.slice(i, i + 2);
@@ -485,6 +488,8 @@ while i <= 5:
           i += 2; col += 2; continue;
         }
         if ("+-*/%=<>()[]:,{}".includes(ch)) {
+          if ("([{".includes(ch)) depth++;
+          else if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
           tokens.push({ type: ch, value: ch, line, col });
           i++; col++; continue;
         }
@@ -574,7 +579,8 @@ while i <= 5:
           const branches = [];
           const cond = parseExpr(); expect(":", "المتوقع ':'");
           branches.push([cond, parseBlock()]);
-          while (match("ELIF")) {
+          while (match("ELIF") || (peek().type === "ELSE" && peek(1).type === "IF")) {
+            if (peek().type === "ELSE") { adv(); adv(); }
             const econd = parseExpr(); expect(":", "المتوقع ':'");
             branches.push([econd, parseBlock()]);
           }
@@ -613,7 +619,7 @@ while i <= 5:
         }
         if (t.type === "RETURN") {
           adv();
-          const value = (peek().type === "NEWLINE" || peek().type === "EOF") ? null : parseExpr();
+          const value = (peek().type === "NEWLINE" || peek().type === "DEDENT" || peek().type === "EOF") ? null : parseExpr();
           endLine();
           return { kind: "return", value, line: t.line };
         }
@@ -684,7 +690,7 @@ while i <= 5:
         if (t.type === "NULL") return { kind: "null" };
         if (t.type === "[") {
           const items = [];
-          if (peek().type !== "]") { do { items.push(parseExpr()); } while (match(",")); }
+          if (peek().type !== "]") { do { if (peek().type === "]") break; items.push(parseExpr()); } while (match(",")); }
           expect("]", "المتوقع ']'");
           return { kind: "list", items };
         }
@@ -692,6 +698,7 @@ while i <= 5:
           const pairs = [];
           if (peek().type !== "}") {
             do {
+              if (peek().type === "}") break;
               const k = parseExpr(); expect(":", "المتوقع ':'");
               const v = parseExpr(); pairs.push([k, v]);
             } while (match(","));
@@ -785,6 +792,8 @@ while i <= 5:
       return String(v);
     }
 
+    const _rnMemFS = new Map();
+
     function runRenad(stmts) {
       const output = [];
       const scopes = [new Map()];
@@ -843,6 +852,18 @@ while i <= 5:
           if (e.name === "floor" || e.name === "أرضية" || e.name === "ارضية") return Math.floor(Number(args[0]));
           if (e.name === "ceil" || e.name === "سقف") return Math.ceil(Number(args[0]));
           if (e.name === "input" || e.name === "أدخل" || e.name === "ادخل") return window.prompt(args[0] != null ? fmtVal(args[0]) : "") ?? "";
+          if (e.name === "write_file" || e.name === "اكتب_ملف") {
+            const p = fmtVal(args[0]), content = fmtVal(args[1]);
+            try { localStorage.setItem("renad_fs:" + p, content); } catch (_) { _rnMemFS.set(p, content); }
+            return true;
+          }
+          if (e.name === "read_file" || e.name === "اقرأ_ملف" || e.name === "اقرا_ملف") {
+            const p = fmtVal(args[0]);
+            let val = null;
+            try { val = localStorage.getItem("renad_fs:" + p); } catch (_) { val = _rnMemFS.has(p) ? _rnMemFS.get(p) : null; }
+            if (val === null) throw new Error("تعذّرت قراءة الملف: " + p);
+            return val;
+          }
           const fn = getVar(e.name);
           const local = new Map();
           fn.params.forEach((p, idx) => local.set(p, args[idx]));
@@ -946,7 +967,7 @@ while i <= 5:
         }
         return "rn_null()";
       };
-      const lines = ["/* Renad v0.6.1 — ISO C99 Preview (GCC / Clang) */", "#include \"renad_runtime.h\"", ""];
+      const lines = ["/* Renad v0.6.2 — ISO C99 Preview (GCC / Clang) */", "#include \"renad_runtime.h\"", ""];
       stmts.filter(s => s.kind === "fn").forEach(f => {
         lines.push(`static RnVal ${mangle(f.name)}(${f.params.map(p => `RnVal ${mangle(p)}`).join(", ")}) {`);
         f.body.forEach(bs => {
@@ -997,7 +1018,7 @@ while i <= 5:
           return;
         }
         const out = runRenad(stmts);
-        lastBuffers.output = `<span class="ok">✓ تم التنفيذ بنجاح (Renad v0.6.1)</span>\n\n` + out.map(escapeHtml).join("\n");
+        lastBuffers.output = `<span class="ok">✓ تم التنفيذ بنجاح (Renad v0.6.2)</span>\n\n` + out.map(escapeHtml).join("\n");
         statusText.textContent = "تم التنفيذ بنجاح";
         renderTab("output");
       } catch (err) {

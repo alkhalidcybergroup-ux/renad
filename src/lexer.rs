@@ -7,6 +7,7 @@ pub struct Lexer {
     col: usize,
     indent_stack: Vec<usize>,
     at_line_start: bool,
+    bracket_depth: usize,
 }
 
 impl Lexer {
@@ -18,6 +19,7 @@ impl Lexer {
             col: 1,
             indent_stack: vec![0],
             at_line_start: true,
+            bracket_depth: 0,
         }
     }
 
@@ -25,7 +27,7 @@ impl Lexer {
         let mut tokens = Vec::new();
 
         while !self.is_at_end() {
-            if self.at_line_start {
+            if self.at_line_start && self.bracket_depth == 0 {
                 if let Some(handled) = self.handle_line_start(&mut tokens)? {
                     if handled {
                         continue;
@@ -57,10 +59,12 @@ impl Lexer {
                     self.advance();
                     self.line += 1;
                     self.col = 1;
-                    self.at_line_start = true;
-                    if let Some(last) = tokens.last() {
-                        if last.kind != TokenKind::Newline && last.kind != TokenKind::Indent {
-                            tokens.push(Token::new(TokenKind::Newline, "\\n", line, col));
+                    if self.bracket_depth == 0 {
+                        self.at_line_start = true;
+                        if let Some(last) = tokens.last() {
+                            if last.kind != TokenKind::Newline && last.kind != TokenKind::Indent {
+                                tokens.push(Token::new(TokenKind::Newline, "\\n", line, col));
+                            }
                         }
                     }
                 }
@@ -69,12 +73,30 @@ impl Lexer {
                 '*' => tokens.push(self.single(TokenKind::Star, "*")),
                 '/' => tokens.push(self.single(TokenKind::Slash, "/")),
                 '%' => tokens.push(self.single(TokenKind::Percent, "%")),
-                '(' => tokens.push(self.single(TokenKind::LParen, "(")),
-                ')' => tokens.push(self.single(TokenKind::RParen, ")")),
-                '[' => tokens.push(self.single(TokenKind::LBracket, "[")),
-                ']' => tokens.push(self.single(TokenKind::RBracket, "]")),
-                '{' => tokens.push(self.single(TokenKind::LBrace, "{")),
-                '}' => tokens.push(self.single(TokenKind::RBrace, "}")),
+                '(' => {
+                    self.bracket_depth += 1;
+                    tokens.push(self.single(TokenKind::LParen, "("));
+                }
+                ')' => {
+                    self.bracket_depth = self.bracket_depth.saturating_sub(1);
+                    tokens.push(self.single(TokenKind::RParen, ")"));
+                }
+                '[' => {
+                    self.bracket_depth += 1;
+                    tokens.push(self.single(TokenKind::LBracket, "["));
+                }
+                ']' => {
+                    self.bracket_depth = self.bracket_depth.saturating_sub(1);
+                    tokens.push(self.single(TokenKind::RBracket, "]"));
+                }
+                '{' => {
+                    self.bracket_depth += 1;
+                    tokens.push(self.single(TokenKind::LBrace, "{"));
+                }
+                '}' => {
+                    self.bracket_depth = self.bracket_depth.saturating_sub(1);
+                    tokens.push(self.single(TokenKind::RBrace, "}"));
+                }
                 ',' => tokens.push(self.single(TokenKind::Comma, ",")),
                 ':' => tokens.push(self.single(TokenKind::Colon, ":")),
                 '=' => {
@@ -120,7 +142,7 @@ impl Lexer {
                     let tok = self.read_string(ch)?;
                     tokens.push(tok);
                 }
-                c if c.is_ascii_digit() => {
+                c if is_digit_char(c) || (c == '.' && self.peek_next().map(is_digit_char).unwrap_or(false)) => {
                     let tok = self.read_number()?;
                     tokens.push(tok);
                 }
@@ -161,7 +183,7 @@ impl Lexer {
                     self.advance();
                 }
                 '\t' => {
-                    spaces += 4;
+                    spaces += 4 - (spaces % 4);
                     self.advance();
                 }
                 '\r' => {
@@ -269,24 +291,52 @@ impl Lexer {
         let mut raw = String::new();
         let mut seen_dot = false;
 
+        if self.peek() == Some('.') {
+            seen_dot = true;
+            raw.push('0');
+            raw.push('.');
+            self.advance();
+        }
+
         while let Some(c) = self.peek() {
-            if c.is_ascii_digit() {
-                raw.push(c);
+            if let Some(d) = normalize_digit(c) {
+                raw.push(d);
                 self.advance();
             } else if c == '.' && !seen_dot {
-                if let Some(next) = self.peek_next() {
-                    if next.is_ascii_digit() {
-                        seen_dot = true;
-                        raw.push(c);
-                        self.advance();
-                    } else {
-                        break;
-                    }
+                if self.peek_next().map(is_digit_char).unwrap_or(false) {
+                    seen_dot = true;
+                    raw.push('.');
+                    self.advance();
                 } else {
                     break;
                 }
             } else {
                 break;
+            }
+        }
+
+        if matches!(self.peek(), Some('e' | 'E')) {
+            raw.push('e');
+            self.advance();
+            if let Some(sign @ ('+' | '-')) = self.peek() {
+                raw.push(sign);
+                self.advance();
+            }
+            let mut exp_digits = 0usize;
+            while let Some(c) = self.peek() {
+                if let Some(d) = normalize_digit(c) {
+                    raw.push(d);
+                    self.advance();
+                    exp_digits += 1;
+                } else {
+                    break;
+                }
+            }
+            if exp_digits == 0 {
+                return Err(format!(
+                    "خطأ معجمي [سطر {}:عمود {}]: أسّ علمي غير صالح '{}' / Invalid exponent",
+                    line, col, raw
+                ));
             }
         }
 
@@ -356,4 +406,19 @@ fn is_ident_start(c: char) -> bool {
 
 fn is_ident_continue(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
+}
+
+fn normalize_digit(c: char) -> Option<char> {
+    if c.is_ascii_digit() {
+        Some(c)
+    } else if ('\u{0660}'..='\u{0669}').contains(&c) {
+        let idx = (c as u32) - 0x0660;
+        char::from_u32('0' as u32 + idx)
+    } else {
+        None
+    }
+}
+
+fn is_digit_char(c: char) -> bool {
+    normalize_digit(c).is_some()
 }

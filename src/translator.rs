@@ -6,12 +6,14 @@ pub enum TargetLang {
     Arabic,
 }
 
-/// Converts Renad keywords and built-in function names between Arabic and English
-/// while preserving string literals, comments, indentation, and formatting.
+/// Converts Renad keywords, contextual type annotations, and built-in function
+/// calls between Arabic and English while preserving string literals, comments,
+/// indentation, formatting, and user variable names.
 pub fn translate_source(source: &str, target: TargetLang) -> String {
     let chars: Vec<char> = source.chars().collect();
     let mut out = String::with_capacity(source.len());
     let mut i = 0;
+    let mut after_colon = false;
 
     while i < chars.len() {
         let ch = chars[i];
@@ -39,6 +41,7 @@ pub fn translate_source(source: &str, target: TargetLang) -> String {
                     break;
                 }
             }
+            after_colon = false;
             continue;
         }
 
@@ -48,9 +51,23 @@ pub fn translate_source(source: &str, target: TargetLang) -> String {
                 word.push(chars[i]);
                 i += 1;
             }
-            let replaced = translate_word(&word, target);
+            // Peek ahead (skipping spaces/tabs) to check if this is a function call.
+            let mut j = i;
+            while j < chars.len() && (chars[j] == ' ' || chars[j] == '\t') {
+                j += 1;
+            }
+            let is_call = j < chars.len() && chars[j] == '(';
+
+            let replaced = translate_word(&word, target, after_colon, is_call);
             out.push_str(replaced.unwrap_or(&word));
+            after_colon = false;
             continue;
+        }
+
+        if ch == ':' {
+            after_colon = true;
+        } else if !matches!(ch, ' ' | '\t') {
+            after_colon = false;
         }
 
         out.push(ch);
@@ -60,12 +77,52 @@ pub fn translate_source(source: &str, target: TargetLang) -> String {
     out
 }
 
-fn translate_word(word: &str, target: TargetLang) -> Option<&'static str> {
+fn translate_word(
+    word: &str,
+    target: TargetLang,
+    after_colon: bool,
+    is_call: bool,
+) -> Option<&'static str> {
+    // 1. Always translate reserved keywords.
     if let Some(kind) = lookup_keyword(word) {
         return match target {
             TargetLang::English => keyword_to_english(&kind),
             TargetLang::Arabic => keyword_to_arabic(&kind),
         };
+    }
+
+    // 2. Translate type annotations strictly after ':' (when not a call).
+    if after_colon && !is_call {
+        let t = match target {
+            TargetLang::English => match word {
+                "رقم" => Some("num"),
+                "نص" => Some("str"),
+                "منطقي" => Some("bool"),
+                "مصفوفة" => Some("list"),
+                "قاموس" => Some("map"),
+                "فارغ" => Some("null"),
+                "أي" | "اي" => Some("any"),
+                _ => None,
+            },
+            TargetLang::Arabic => match word {
+                "num" | "int" | "float" | "number" => Some("رقم"),
+                "str" | "string" => Some("نص"),
+                "bool" => Some("منطقي"),
+                "list" | "array" => Some("مصفوفة"),
+                "map" | "dict" => Some("قاموس"),
+                "null" => Some("فارغ"),
+                "any" => Some("أي"),
+                _ => None,
+            },
+        };
+        if t.is_some() {
+            return t;
+        }
+    }
+
+    // 3. Translate built-in function names only in call position: name(...)
+    if !is_call {
+        return None;
     }
 
     match target {
@@ -89,7 +146,7 @@ fn translate_word(word: &str, target: TargetLang) -> Option<&'static str> {
         },
         TargetLang::Arabic => match word {
             "print" => Some("اطبع"),
-            "input" => Some("ادخل"),
+            "input" => Some("أدخل"),
             "len" => Some("طول"),
             "keys" => Some("مفاتيح"),
             "push" => Some("أضف"),
