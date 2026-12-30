@@ -1,0 +1,13 @@
+# Renad v0.7.0 — Real C FFI Demo (ربط حقيقي مع C)
+# Build & run:
+#   renad build examples/ffi_demo.rn --c examples/ffi_helper.c -o ffi_demo
+#   ./ffi_demo
+
+extern fn renad_c_kinetic_energy(mass: num, speed: num) -> num
+extern fn renad_c_add_int(a: int, b: int) -> int
+extern fn renad_c_gravity_drop(y0: num, t: num) -> num
+
+print("=== Renad v0.7.0 C FFI Demo ===")
+print("Kinetic energy (m=2, v=10):", renad_c_kinetic_energy(2, 10))
+print("C int add (19 + 23):", renad_c_add_int(19, 23))
+print("Height after 2s drop from 50m:", renad_c_gravity_drop(50, 2))

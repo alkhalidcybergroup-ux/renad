@@ -71,10 +71,16 @@ impl TypeChecker {
     }
 
     pub fn check_program(&mut self, stmts: &[Stmt]) -> Result<(), Vec<TypeError>> {
-        // Pass 1: register user-defined function arities
+        // Pass 1: register user-defined and extern function arities
         for stmt in stmts {
-            if let Stmt::FnDef { name, params, .. } = stmt {
-                self.fn_arities.insert(name.clone(), params.len());
+            match stmt {
+                Stmt::FnDef { name, params, .. } => {
+                    self.fn_arities.insert(name.clone(), params.len());
+                }
+                Stmt::ExternFn { name, params, .. } => {
+                    self.fn_arities.insert(name.clone(), params.len());
+                }
+                _ => {}
             }
         }
 
@@ -99,7 +105,7 @@ impl TypeChecker {
 
     fn check_stmt(&mut self, stmt: &Stmt) {
         match stmt {
-            Stmt::Import { .. } => {}
+            Stmt::Import { .. } | Stmt::ExternFn { .. } => {}
             Stmt::Assign {
                 name,
                 type_ann,
@@ -154,7 +160,7 @@ impl TypeChecker {
                 value,
                 line,
             } => {
-                let target_ty = self.lookup_var(target).unwrap_or(Ty::Any);
+                let target_ty = self.infer_expr(target, *line);
                 let idx_ty = self.infer_expr(index, *line);
                 let _ = self.infer_expr(value, *line);
                 match target_ty {
@@ -163,8 +169,7 @@ impl TypeChecker {
                             self.err(
                                 *line,
                                 format!(
-                                    "فهرس المصفوفة '{}' يجب أن يكون رقمياً (num)، وُجد '{}'",
-                                    target,
+                                    "فهرس المصفوفة يجب أن يكون رقمياً (num)، وُجد '{}'",
                                     idx_ty.display_name()
                                 ),
                             );
@@ -175,8 +180,7 @@ impl TypeChecker {
                         self.err(
                             *line,
                             format!(
-                                "لا يمكن التعديل بالفهرس على '{}' من نوع '{}'",
-                                target,
+                                "لا يمكن التعديل بالفهرس على تعبير من نوع '{}'",
                                 other.display_name()
                             ),
                         );
@@ -483,6 +487,54 @@ impl TypeChecker {
                             self.err(*call_line, format!("الدالة '{}' تتطلب رقماً، وُجد '{}'", callee, arg_tys[0].display_name()));
                         }
                         Ty::Num
+                    }
+                    "sin" | "جا" | "cos" | "جتا" | "tan" | "ظا" => {
+                        if arg_tys.len() != 1 {
+                            self.err(*call_line, format!("'{}' تتوقع زاوية رقمية واحدة", callee));
+                        }
+                        Ty::Num
+                    }
+                    "atan2" | "ظا_عكسي" | "pow" | "أس" | "اس" | "min" | "أدنى" | "ادنى" | "max" | "أقصى" | "اقصى" => {
+                        if arg_tys.len() != 2 {
+                            self.err(*call_line, format!("'{}' تتوقع وسيطتين رقميتين", callee));
+                        }
+                        Ty::Num
+                    }
+                    "clamp" | "حصر" | "lerp" | "مزج" => {
+                        if arg_tys.len() != 3 {
+                            self.err(*call_line, format!("'{}' تتوقع 3 وسائط رقمية", callee));
+                        }
+                        Ty::Num
+                    }
+                    "rand" | "عشوائي" | "time_ms" | "الوقت_مللي" => {
+                        if !arg_tys.is_empty() {
+                            self.err(*call_line, format!("'{}' لا تتوقع أي وسائط", callee));
+                        }
+                        Ty::Num
+                    }
+                    "vec3" | "متجه3" => {
+                        if arg_tys.len() != 3 {
+                            self.err(*call_line, "vec3/متجه3 تتوقع 3 إحداثيات (x, y, z)");
+                        }
+                        Ty::List
+                    }
+                    "dot3" | "ضرب_نقطي3" | "dist3" | "مسافة3" => {
+                        if arg_tys.len() != 2 {
+                            self.err(*call_line, format!("'{}' تتوقع متجهين (vec3)", callee));
+                        }
+                        Ty::Num
+                    }
+                    "cross3" | "ضرب_اتجاهي3" => {
+                        if arg_tys.len() != 2 {
+                            self.err(*call_line, "cross3/ضرب_اتجاهي3 تتوقع متجهين (vec3)");
+                        }
+                        Ty::List
+                    }
+                    "norm3" | "تطبيع3" => {
+                        if arg_tys.len() != 1 {
+                            self.err(*call_line, "norm3/تطبيع3 تتوقع متجهاً واحداً (vec3)");
+                        }
+                        Ty::List
                     }
                     "exit" | "خروج" => {
                         if arg_tys.len() > 1 {

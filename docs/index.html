@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ريناد (Renad) v0.6.2 — Interactive Playground</title>
+  <title>ريناد (Renad) v0.7.0 — Interactive Playground</title>
   <style>
     :root {
       --bg: #f4f1ea;
@@ -284,6 +284,7 @@
         <option value="hello_en">Example: Hello & Factorial (EN)</option>
         <option value="lists_ar">مثال: المصفوفات وحلقات لكل</option>
         <option value="maps_ar">مثال: القواميس والمفاتيح</option>
+        <option value="physics_3d">مثال: فيزياء ثلاثية الأبعاد (3D)</option>
         <option value="type_err">مثال: اختبار فحص الأنواع (خطأ)</option>
       </select>
       <button id="runBtn" class="primary">▶ تشغيل (Run)</button>
@@ -326,9 +327,9 @@
 
   <script>
     const EXAMPLES = {
-      hello_ar: `# ريناد v0.6.2 — مثال بالعربية
+      hello_ar: `# ريناد v0.7.0 — مثال بالعربية
 الاسم = "ريناد"
-الإصدار = 0.62
+الإصدار = 0.70
 
 دالة رحب(هدف, رقم_الإصدار):
     اطبع("أهلاً بك في لغة " + هدف + " الإصدار " + نص(رقم_الإصدار))
@@ -346,9 +347,9 @@
     اطبع("مضروب(" + نص(عداد) + ") = " + نص(مضروب(عداد)))
     عداد = عداد + 1`,
 
-      hello_en: `# Renad v0.6.2 — English Core Example
+      hello_en: `# Renad v0.7.0 — English Core Example
 name = "Renad"
-version = 0.62
+version = 0.70
 
 fn greet(target, ver):
     print("Welcome to " + target + " v" + str(ver))
@@ -385,7 +386,7 @@ while i <= 5:
 اطبع("المجموع المصفّى:", مجموع)`,
 
       maps_ar: `# القواميس (Maps) والمفاتيح
-متغير مستخدم: قاموس = {"الاسم": "ريناد", "الإصدار": 0.62, "سريع": صحيح}
+متغير مستخدم: قاموس = {"الاسم": "ريناد", "الإصدار": 0.70, "سريع": صحيح}
 مستخدم["المسار"] = "Rust -> C99"
 
 اطبع("القاموس:", مستخدم)
@@ -398,6 +399,30 @@ while i <= 5:
 لكل م في مفاتيح(مستخدم):
     اطبع(m_label(م) + مستخدم[م])`,
 
+      physics_3d: `# محاكاة فيزياء ثلاثية الأبعاد (Renad v0.7.0)
+يمين = متجه3(1, 0, 0)
+اعلى = متجه3(0, 1, 0)
+امام = ضرب_اتجاهي3(يمين, اعلى)
+اطبع("الأمام (cross3):", امام)
+اطبع("النقطي (dot3):", ضرب_نقطي3(يمين, اعلى))
+اطبع("تطبيع (3,4,0):", تطبيع3(متجه3(3, 4, 0)))
+
+موضع = متجه3(0, 10, 0)
+سرعة = متجه3(5, 8, 2)
+جاذبية = -9.81
+dt = 0.2
+خطوة = 0
+طالما خطوة < 5:
+    موضع[0] = موضع[0] + سرعة[0] * dt
+    موضع[1] = موضع[1] + سرعة[1] * dt
+    موضع[2] = موضع[2] + سرعة[2] * dt
+    سرعة[1] = سرعة[1] + جاذبية * dt
+    إذا موضع[1] < 0:
+        موضع[1] = 0
+        سرعة[1] = -سرعة[1] * 0.75
+    اطبع("t=", خطوة * dt, "| مسافة=", مسافة3(متجه3(0, 0, 0), موضع))
+    خطوة = خطوة + 1
+`,
       type_err: `# اختبار فاحص الأنواع الثابت
 متغير الاسم: نص = "ريناد"
 متغير العدد: رقم = "هذا نص وليس رقماً!"
@@ -411,7 +436,7 @@ while i <= 5:
       and: "و", or: "أو", not: "ليس",
       print: "اطبع", len: "طول", keys: "مفاتيح", push: "أضف",
       str: "نص", num: "رقم", type: "نوع",
-      abs: "مطلق", sqrt: "جذر", floor: "أرضية", ceil: "سقف", input: "أدخل", read_file: "اقرأ_ملف", write_file: "اكتب_ملف"
+      abs: "مطلق", sqrt: "جذر", floor: "أرضية", ceil: "سقف", sin: "جا", cos: "جتا", tan: "ظا", atan2: "ظا_عكسي", pow: "أس", min: "أدنى", max: "أقصى", clamp: "حصر", lerp: "مزج", rand: "عشوائي", time_ms: "الوقت_مللي", vec3: "متجه3", dot3: "ضرب_نقطي3", cross3: "ضرب_اتجاهي3", norm3: "تطبيع3", dist3: "مسافة3", input: "أدخل", read_file: "اقرأ_ملف", write_file: "اكتب_ملف"
     };
 
     const AR_TO_EN = {
@@ -423,11 +448,11 @@ while i <= 5:
       "أو": "or", "او": "or", "ليس": "not",
       "اطبع": "print", "طول": "len", "مفاتيح": "keys",
       "أضف": "push", "اضف": "push", "نص": "str", "رقم": "num", "نوع": "type",
-      "مطلق": "abs", "جذر": "sqrt", "أرضية": "floor", "ارضية": "floor", "سقف": "ceil",
+      "مطلق": "abs", "جذر": "sqrt", "أرضية": "floor", "ارضية": "floor", "سقف": "ceil", "جا": "sin", "جتا": "cos", "ظا": "tan", "ظا_عكسي": "atan2", "أس": "pow", "اس": "pow", "أدنى": "min", "ادنى": "min", "أقصى": "max", "اقصى": "max", "حصر": "clamp", "مزج": "lerp", "عشوائي": "rand", "الوقت_مللي": "time_ms", "متجه3": "vec3", "ضرب_نقطي3": "dot3", "ضرب_اتجاهي3": "cross3", "تطبيع3": "norm3", "مسافة3": "dist3",
       "أدخل": "input", "ادخل": "input", "اقرأ_ملف": "read_file", "اقرا_ملف": "read_file", "اكتب_ملف": "write_file"
     };
 
-    const BUILTINS_EN = new Set(["print", "len", "keys", "push", "str", "num", "type", "abs", "sqrt", "floor", "ceil", "input", "read_file", "write_file"]);
+    const BUILTINS_EN = new Set(["print", "len", "keys", "push", "str", "num", "type", "abs", "sqrt", "floor", "ceil", "sin", "cos", "tan", "atan2", "pow", "min", "max", "clamp", "lerp", "rand", "time_ms", "vec3", "dot3", "cross3", "norm3", "dist3", "input", "read_file", "write_file"]);
     const KW_MAP = {};
     Object.entries(AR_TO_EN).forEach(([ar, en]) => {
       if (!BUILTINS_EN.has(en)) KW_MAP[ar] = en;
@@ -851,6 +876,22 @@ while i <= 5:
           if (e.name === "sqrt" || e.name === "جذر") { const n = Number(args[0]); if (n < 0) throw new Error("دالة الجذر تتطلب عدداً غير سالب"); return Math.sqrt(n); }
           if (e.name === "floor" || e.name === "أرضية" || e.name === "ارضية") return Math.floor(Number(args[0]));
           if (e.name === "ceil" || e.name === "سقف") return Math.ceil(Number(args[0]));
+          if (e.name === "sin" || e.name === "جا") return Math.sin(Number(args[0]));
+          if (e.name === "cos" || e.name === "جتا") return Math.cos(Number(args[0]));
+          if (e.name === "tan" || e.name === "ظا") return Math.tan(Number(args[0]));
+          if (e.name === "atan2" || e.name === "ظا_عكسي") return Math.atan2(Number(args[0]), Number(args[1]));
+          if (e.name === "pow" || e.name === "أس" || e.name === "اس") return Math.pow(Number(args[0]), Number(args[1]));
+          if (e.name === "min" || e.name === "أدنى" || e.name === "ادنى") return Math.min(Number(args[0]), Number(args[1]));
+          if (e.name === "max" || e.name === "أقصى" || e.name === "اقصى") return Math.max(Number(args[0]), Number(args[1]));
+          if (e.name === "clamp" || e.name === "حصر") return Math.max(Number(args[1]), Math.min(Number(args[2]), Number(args[0])));
+          if (e.name === "lerp" || e.name === "مزج") return Number(args[0]) + (Number(args[1]) - Number(args[0])) * Number(args[2]);
+          if (e.name === "rand" || e.name === "عشوائي") return Math.random();
+          if (e.name === "time_ms" || e.name === "الوقت_مللي") return Date.now();
+          if (e.name === "vec3" || e.name === "متجه3") return [Number(args[0]), Number(args[1]), Number(args[2])];
+          if (e.name === "dot3" || e.name === "ضرب_نقطي3") return args[0][0] * args[1][0] + args[0][1] * args[1][1] + args[0][2] * args[1][2];
+          if (e.name === "cross3" || e.name === "ضرب_اتجاهي3") return [args[0][1]*args[1][2] - args[0][2]*args[1][1], args[0][2]*args[1][0] - args[0][0]*args[1][2], args[0][0]*args[1][1] - args[0][1]*args[1][0]];
+          if (e.name === "norm3" || e.name === "تطبيع3") { const m = Math.hypot(args[0][0], args[0][1], args[0][2]); return m === 0 ? [0,0,0] : [args[0][0]/m, args[0][1]/m, args[0][2]/m]; }
+          if (e.name === "dist3" || e.name === "مسافة3") return Math.hypot(args[0][0]-args[1][0], args[0][1]-args[1][1], args[0][2]-args[1][2]);
           if (e.name === "input" || e.name === "أدخل" || e.name === "ادخل") return window.prompt(args[0] != null ? fmtVal(args[0]) : "") ?? "";
           if (e.name === "write_file" || e.name === "اكتب_ملف") {
             const p = fmtVal(args[0]), content = fmtVal(args[1]);
@@ -967,7 +1008,7 @@ while i <= 5:
         }
         return "rn_null()";
       };
-      const lines = ["/* Renad v0.6.2 — ISO C99 Preview (GCC / Clang) */", "#include \"renad_runtime.h\"", ""];
+      const lines = ["/* Renad v0.7.0 — ISO C99 Preview (GCC / Clang) */", "#include \"renad_runtime.h\"", ""];
       stmts.filter(s => s.kind === "fn").forEach(f => {
         lines.push(`static RnVal ${mangle(f.name)}(${f.params.map(p => `RnVal ${mangle(p)}`).join(", ")}) {`);
         f.body.forEach(bs => {
@@ -1018,7 +1059,7 @@ while i <= 5:
           return;
         }
         const out = runRenad(stmts);
-        lastBuffers.output = `<span class="ok">✓ تم التنفيذ بنجاح (Renad v0.6.2)</span>\n\n` + out.map(escapeHtml).join("\n");
+        lastBuffers.output = `<span class="ok">✓ تم التنفيذ بنجاح (Renad v0.7.0)</span>\n\n` + out.map(escapeHtml).join("\n");
         statusText.textContent = "تم التنفيذ بنجاح";
         renderTab("output");
       } catch (err) {

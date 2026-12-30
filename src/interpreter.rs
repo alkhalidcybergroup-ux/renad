@@ -93,14 +93,47 @@ pub struct Interpreter {
     scopes: Vec<HashMap<String, Value>>,
     base_dir: PathBuf,
     imported: HashSet<PathBuf>,
+    extern_fns: HashSet<String>,
+    rng_state: u64,
 }
 
 impl Interpreter {
     pub fn new() -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E37_79B9_7F4A_7C15);
         Self {
             scopes: vec![HashMap::new()],
             base_dir: PathBuf::from("."),
             imported: HashSet::new(),
+            extern_fns: HashSet::new(),
+            rng_state: if seed == 0 { 0x1234_5678_9ABC_DEF0 } else { seed },
+        }
+    }
+
+    fn next_rand(&mut self) -> f64 {
+        let mut x = self.rng_state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng_state = x;
+        ((x >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+
+    fn as_vec3(v: &Value, name: &str, line: usize) -> Result<[f64; 3], String> {
+        match v {
+            Value::List(items) if items.len() == 3 => {
+                let mut out = [0.0f64; 3];
+                for i in 0..3 {
+                    match items[i] {
+                        Value::Number(n) => out[i] = n,
+                        _ => return Err(format!("خطأ [سطر {}]: {} تتطلب متجهاً من 3 أرقام", line, name)),
+                    }
+                }
+                Ok(out)
+            }
+            _ => Err(format!("خطأ [سطر {}]: {} تتطلب قائمة [x, y, z]", line, name)),
         }
     }
 
@@ -180,6 +213,10 @@ impl Interpreter {
                 *last = val;
                 Ok(Flow::None)
             }
+            Stmt::ExternFn { name, .. } => {
+                self.extern_fns.insert(name.clone());
+                Ok(Flow::None)
+            }
             Stmt::IndexAssign {
                 target,
                 index,
@@ -188,7 +225,7 @@ impl Interpreter {
             } => {
                 let idx_val = self.eval_expr(index)?;
                 let new_val = self.eval_expr(value)?;
-                self.set_index(target, idx_val, new_val.clone(), *line)?;
+                self.set_nested_index(target, idx_val, new_val.clone(), *line)?;
                 *last = new_val;
                 Ok(Flow::None)
             }
@@ -624,6 +661,99 @@ impl Interpreter {
                     _ => Err(format!("خطأ [سطر {}]: ceil/سقف تتطلب رقماً", line)),
                 };
             }
+            "sin" | "جا" => {
+                if args.len() != 1 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطة رقمية واحدة", line, name)); }
+                return match &args[0] { Value::Number(n) => Ok(Value::Number(n.sin())), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقماً", line, name)) };
+            }
+            "cos" | "جتا" => {
+                if args.len() != 1 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطة رقمية واحدة", line, name)); }
+                return match &args[0] { Value::Number(n) => Ok(Value::Number(n.cos())), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقماً", line, name)) };
+            }
+            "tan" | "ظا" => {
+                if args.len() != 1 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطة رقمية واحدة", line, name)); }
+                return match &args[0] { Value::Number(n) => Ok(Value::Number(n.tan())), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقماً", line, name)) };
+            }
+            "atan2" | "ظا_عكسي" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطتين", line, name)); }
+                return match (&args[0], &args[1]) { (Value::Number(y), Value::Number(x)) => Ok(Value::Number(y.atan2(*x))), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقمين", line, name)) };
+            }
+            "pow" | "أس" | "اس" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطتين", line, name)); }
+                return match (&args[0], &args[1]) { (Value::Number(a), Value::Number(b)) => Ok(Value::Number(a.powf(*b))), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقمين", line, name)) };
+            }
+            "min" | "أدنى" | "ادنى" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطتين", line, name)); }
+                return match (&args[0], &args[1]) { (Value::Number(a), Value::Number(b)) => Ok(Value::Number(a.min(*b))), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقمين", line, name)) };
+            }
+            "max" | "أقصى" | "اقصى" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع وسيطتين", line, name)); }
+                return match (&args[0], &args[1]) { (Value::Number(a), Value::Number(b)) => Ok(Value::Number(a.max(*b))), _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب رقمين", line, name)) };
+            }
+            "clamp" | "حصر" => {
+                if args.len() != 3 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع 3 وسائط (x, lo, hi)", line, name)); }
+                return match (&args[0], &args[1], &args[2]) {
+                    (Value::Number(x), Value::Number(lo), Value::Number(hi)) => Ok(Value::Number(x.max(*lo).min(*hi))),
+                    _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب 3 أرقام", line, name)),
+                };
+            }
+            "lerp" | "مزج" => {
+                if args.len() != 3 { return Err(format!("خطأ [سطر {}]: '{}' تتوقع 3 وسائط (a, b, t)", line, name)); }
+                return match (&args[0], &args[1], &args[2]) {
+                    (Value::Number(a), Value::Number(b), Value::Number(t)) => Ok(Value::Number(a + (b - a) * t)),
+                    _ => Err(format!("خطأ [سطر {}]: '{}' تتطلب 3 أرقام", line, name)),
+                };
+            }
+            "rand" | "عشوائي" => {
+                return Ok(Value::Number(self.next_rand()));
+            }
+            "time_ms" | "الوقت_مللي" => {
+                let ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs_f64() * 1000.0)
+                    .unwrap_or(0.0);
+                return Ok(Value::Number(ms));
+            }
+            "vec3" | "متجه3" => {
+                if args.len() != 3 { return Err(format!("خطأ [سطر {}]: vec3/متجه3 تتوقع 3 أرقام", line)); }
+                return match (&args[0], &args[1], &args[2]) {
+                    (Value::Number(x), Value::Number(y), Value::Number(z)) => Ok(Value::List(vec![Value::Number(*x), Value::Number(*y), Value::Number(*z)])),
+                    _ => Err(format!("خطأ [سطر {}]: vec3/متجه3 تتطلب 3 أرقام", line)),
+                };
+            }
+            "dot3" | "ضرب_نقطي3" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: dot3/ضرب_نقطي3 تتوقع متجهين", line)); }
+                let a = Self::as_vec3(&args[0], name, line)?;
+                let b = Self::as_vec3(&args[1], name, line)?;
+                return Ok(Value::Number(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+            }
+            "cross3" | "ضرب_اتجاهي3" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: cross3/ضرب_اتجاهي3 تتوقع متجهين", line)); }
+                let a = Self::as_vec3(&args[0], name, line)?;
+                let b = Self::as_vec3(&args[1], name, line)?;
+                return Ok(Value::List(vec![
+                    Value::Number(a[1] * b[2] - a[2] * b[1]),
+                    Value::Number(a[2] * b[0] - a[0] * b[2]),
+                    Value::Number(a[0] * b[1] - a[1] * b[0]),
+                ]));
+            }
+            "norm3" | "تطبيع3" => {
+                if args.len() != 1 { return Err(format!("خطأ [سطر {}]: norm3/تطبيع3 تتوقع متجهاً واحداً", line)); }
+                let a = Self::as_vec3(&args[0], name, line)?;
+                let mag = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+                if mag == 0.0 {
+                    return Ok(Value::List(vec![Value::Number(0.0), Value::Number(0.0), Value::Number(0.0)]));
+                }
+                return Ok(Value::List(vec![Value::Number(a[0] / mag), Value::Number(a[1] / mag), Value::Number(a[2] / mag)]));
+            }
+            "dist3" | "مسافة3" => {
+                if args.len() != 2 { return Err(format!("خطأ [سطر {}]: dist3/مسافة3 تتوقع متجهين", line)); }
+                let a = Self::as_vec3(&args[0], name, line)?;
+                let b = Self::as_vec3(&args[1], name, line)?;
+                let dx = a[0] - b[0];
+                let dy = a[1] - b[1];
+                let dz = a[2] - b[2];
+                return Ok(Value::Number((dx * dx + dy * dy + dz * dz).sqrt()));
+            }
             "exit" | "خروج" => {
                 let code = match args.first() {
                     Some(Value::Number(n)) => *n as i32,
@@ -633,6 +763,13 @@ impl Interpreter {
                 process::exit(code);
             }
             _ => {}
+        }
+
+        if self.extern_fns.contains(name) {
+            return Err(format!(
+                "خطأ تشغيل [سطر {}]: الدالة الخارجية '{}' تتطلب الربط الأصلي مع C عبر: renad build <file.rn> -l<lib> أو --c <helper.c>",
+                line, name
+            ));
         }
 
         let func = self.get(name).ok_or_else(|| {
@@ -673,6 +810,87 @@ impl Interpreter {
         }
     }
 
+    fn set_nested_index(&mut self, target: &Expr, idx_val: Value, val: Value, line: usize) -> Result<(), String> {
+        let mut chain = Vec::new();
+        let mut cur = target;
+        while let Expr::Index { target: inner, index, .. } = cur {
+            chain.push(index);
+            cur = inner;
+        }
+        let root_name = match cur {
+            Expr::Ident(name) => name.clone(),
+            _ => return Err(format!("خطأ تشغيل [سطر {}]: هدف الإسناد المتداخل يجب أن يبدأ باسم متغير", line)),
+        };
+        chain.reverse();
+        let mut indices = Vec::new();
+        for idx_expr in chain {
+            indices.push(self.eval_expr(idx_expr)?);
+        }
+        indices.push(idx_val);
+
+        for scope in self.scopes.iter_mut().rev() {
+            if let Some(root_val) = scope.get_mut(&root_name) {
+                return Self::assign_chain(root_val, &indices, val, line, &root_name);
+            }
+        }
+        Err(format!("خطأ تشغيل [سطر {}]: المتغير '{}' غير معرّف", line, root_name))
+    }
+
+    fn assign_chain(slot: &mut Value, indices: &[Value], val: Value, line: usize, root_name: &str) -> Result<(), String> {
+        if indices.len() == 1 {
+            let idx_val = &indices[0];
+            return match slot {
+                Value::List(items) => {
+                    let idx = match idx_val {
+                        Value::Number(n) if *n >= 0.0 && n.fract() == 0.0 => *n as usize,
+                        _ => return Err(format!("خطأ تشغيل [سطر {}]: فهرس المصفوفة يجب أن يكون عدداً صحيحاً غير سالب", line)),
+                    };
+                    if idx >= items.len() {
+                        Err(format!("خطأ تشغيل [سطر {}]: الفهرس {} خارج حدود المصفوفة (الطول {})", line, idx, items.len()))
+                    } else {
+                        items[idx] = val;
+                        Ok(())
+                    }
+                }
+                Value::Map(entries) => {
+                    let key = idx_val.format_display();
+                    if let Some(pos) = entries.iter().position(|(k, _)| k == &key) {
+                        entries[pos].1 = val;
+                    } else {
+                        entries.push((key, val));
+                    }
+                    Ok(())
+                }
+                _ => Err(format!("خطأ تشغيل [سطر {}]: '{}' ليس مصفوفة أو قاموساً", line, root_name)),
+            };
+        }
+        let head = &indices[0];
+        let rest = &indices[1..];
+        match slot {
+            Value::List(items) => {
+                let idx = match head {
+                    Value::Number(n) if *n >= 0.0 && n.fract() == 0.0 => *n as usize,
+                    _ => return Err(format!("خطأ تشغيل [سطر {}]: فهرس المصفوفة يجب أن يكون عدداً صحيحاً غير سالب", line)),
+                };
+                if idx >= items.len() {
+                    Err(format!("خطأ تشغيل [سطر {}]: الفهرس {} خارج حدود المصفوفة (الطول {})", line, idx, items.len()))
+                } else {
+                    Self::assign_chain(&mut items[idx], rest, val, line, root_name)
+                }
+            }
+            Value::Map(entries) => {
+                let key = head.format_display();
+                if let Some(pos) = entries.iter().position(|(k, _)| k == &key) {
+                    Self::assign_chain(&mut entries[pos].1, rest, val, line, root_name)
+                } else {
+                    Err(format!("خطأ تشغيل [سطر {}]: المفتاح '{}' غير موجود في القاموس المتداخل", line, key))
+                }
+            }
+            _ => Err(format!("خطأ تشغيل [سطر {}]: '{}' ليس مصفوفة أو قاموساً", line, root_name)),
+        }
+    }
+
+    #[allow(dead_code)]
     fn set_index(
         &mut self,
         target: &str,

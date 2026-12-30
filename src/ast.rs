@@ -8,9 +8,15 @@ pub enum Stmt {
         line: usize,
     },
     IndexAssign {
-        target: String,
+        target: Expr,
         index: Expr,
         value: Expr,
+        line: usize,
+    },
+    ExternFn {
+        name: String,
+        params: Vec<(String, Option<String>)>,
+        ret_type: Option<String>,
         line: usize,
     },
     Import {

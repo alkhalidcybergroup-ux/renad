@@ -26,6 +26,7 @@ impl Parser {
         match tok.kind {
             TokenKind::Let => self.parse_let_stmt(),
             TokenKind::Import => self.parse_import_stmt(),
+            TokenKind::Extern => self.parse_extern_fn(),
             TokenKind::If => self.parse_if_stmt(),
             TokenKind::While => self.parse_while_stmt(),
             TokenKind::For => self.parse_for_stmt(),
@@ -88,20 +89,14 @@ impl Parser {
                             index,
                             line,
                         } => {
-                            if let Expr::Ident(target_name) = *target {
-                                let value = self.parse_expr()?;
-                                self.consume_newline_or_eof()?;
-                                return Ok(Stmt::IndexAssign {
-                                    target: target_name,
-                                    index: *index,
-                                    value,
-                                    line,
-                                });
-                            }
-                            return Err(format!(
-                                "خطأ نحوي [سطر {}]: هدف الإسناد بالفهرس غير مدعوم / Unsupported index assignment target",
-                                line
-                            ));
+                            let value = self.parse_expr()?;
+                            self.consume_newline_or_eof()?;
+                            return Ok(Stmt::IndexAssign {
+                                target: *target,
+                                index: *index,
+                                value,
+                                line,
+                            });
                         }
                         _ => {
                             return Err(format!(
@@ -305,6 +300,62 @@ impl Parser {
             params,
             body,
             line: fn_tok.line,
+        })
+    }
+
+    fn parse_extern_fn(&mut self) -> Result<Stmt, String> {
+        let ext_tok = self.advance().clone();
+        self.expect(&TokenKind::Fn, "المتوقع 'fn' أو 'دالة' بعد extern/خارجي")?;
+        let name_tok = self.advance().clone();
+        let name = match name_tok.kind {
+            TokenKind::Ident(s) => s,
+            _ => {
+                return Err(format!(
+                    "خطأ نحوي [سطر {}]: المتوقع اسم الدالة الخارجية بعد extern fn",
+                    name_tok.line
+                ));
+            }
+        };
+        self.expect(&TokenKind::LParen, "المتوقع '(' بعد اسم الدالة الخارجية")?;
+        let mut params = Vec::new();
+        if !self.check(&TokenKind::RParen) {
+            loop {
+                let p_tok = self.advance().clone();
+                let pname = match p_tok.kind {
+                    TokenKind::Ident(s) => s,
+                    _ => {
+                        return Err(format!(
+                            "خطأ نحوي [سطر {}]: المتوقع اسم معامل في extern fn",
+                            p_tok.line
+                        ));
+                    }
+                };
+                let ptype = if self.match_kind(&TokenKind::Colon) {
+                    Some(self.parse_type_name()?)
+                } else {
+                    None
+                };
+                params.push((pname, ptype));
+                if !self.match_kind(&TokenKind::Comma) {
+                    break;
+                }
+                if self.check(&TokenKind::RParen) {
+                    break;
+                }
+            }
+        }
+        self.expect(&TokenKind::RParen, "المتوقع ')' بعد معاملات extern fn")?;
+        let ret_type = if self.match_kind(&TokenKind::Arrow) {
+            Some(self.parse_type_name()?)
+        } else {
+            None
+        };
+        self.consume_newline_or_eof()?;
+        Ok(Stmt::ExternFn {
+            name,
+            params,
+            ret_type,
+            line: ext_tok.line,
         })
     }
 

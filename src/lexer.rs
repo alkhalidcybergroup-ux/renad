@@ -69,7 +69,15 @@ impl Lexer {
                     }
                 }
                 '+' => tokens.push(self.single(TokenKind::Plus, "+")),
-                '-' => tokens.push(self.single(TokenKind::Minus, "-")),
+                '-' => {
+                    let (line, col) = (self.line, self.col);
+                    self.advance();
+                    if self.match_char('>') {
+                        tokens.push(Token::new(TokenKind::Arrow, "->", line, col));
+                    } else {
+                        tokens.push(Token::new(TokenKind::Minus, "-", line, col));
+                    }
+                }
                 '*' => tokens.push(self.single(TokenKind::Star, "*")),
                 '/' => tokens.push(self.single(TokenKind::Slash, "/")),
                 '%' => tokens.push(self.single(TokenKind::Percent, "%")),

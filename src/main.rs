@@ -97,16 +97,33 @@ fn main() {
         }
         "build" => {
             if args.len() < 3 {
-                eprintln!("الاستخدام: renad build <file.rn> [-o <output>]");
+                eprintln!("الاستخدام: renad build <file.rn> [-o <output>] [--c <extra.c>] [-l <lib>] [-L <dir>] [-I <dir>]");
                 process::exit(1);
             }
             let input_path = &args[2];
             let mut output_bin = default_output_name(input_path);
+            let mut extra_c: Vec<String> = Vec::new();
+            let mut link_flags: Vec<String> = Vec::new();
             let mut i = 3;
             while i < args.len() {
                 if args[i] == "-o" && i + 1 < args.len() {
                     output_bin = args[i + 1].clone();
                     i += 2;
+                } else if args[i] == "--c" && i + 1 < args.len() {
+                    extra_c.push(args[i + 1].clone());
+                    i += 2;
+                } else if args[i] == "-l" && i + 1 < args.len() {
+                    link_flags.push(format!("-l{}", args[i + 1]));
+                    i += 2;
+                } else if args[i] == "-L" && i + 1 < args.len() {
+                    link_flags.push(format!("-L{}", args[i + 1]));
+                    i += 2;
+                } else if args[i] == "-I" && i + 1 < args.len() {
+                    link_flags.push(format!("-I{}", args[i + 1]));
+                    i += 2;
+                } else if args[i].starts_with("-l") || args[i].starts_with("-L") || args[i].starts_with("-I") {
+                    link_flags.push(args[i].clone());
+                    i += 1;
                 } else {
                     i += 1;
                 }
@@ -129,7 +146,7 @@ fn main() {
                 eprintln!("تعذّرت كتابة ملف C المؤقت '{}': {}", c_path, err);
                 process::exit(1);
             }
-            if let Err(err) = invoke_c_compiler(&c_path, &output_bin) {
+            if let Err(err) = invoke_c_compiler(&c_path, &output_bin, &extra_c, &link_flags) {
                 eprintln!("{}", err);
                 eprintln!("(تم حفظ كود C المولّد في '{}' للفحص)", c_path);
                 process::exit(1);
@@ -293,12 +310,25 @@ fn default_output_name(input_path: &str) -> String {
         .to_string()
 }
 
-fn invoke_c_compiler(c_path: &str, output_bin: &str) -> Result<(), String> {
+fn invoke_c_compiler(
+    c_path: &str,
+    output_bin: &str,
+    extra_c: &[String],
+    link_flags: &[String],
+) -> Result<(), String> {
     let candidates = ["cc", "gcc", "clang"];
     for compiler in candidates {
-        let status = Command::new(compiler)
-            .args(["-std=c99", "-O2", c_path, "-lm", "-o", output_bin])
-            .status();
+        let mut cmd = Command::new(compiler);
+        cmd.args(["-std=c99", "-O2", c_path]);
+        for ec in extra_c {
+            cmd.arg(ec);
+        }
+        cmd.arg("-lm");
+        for flag in link_flags {
+            cmd.arg(flag);
+        }
+        cmd.args(["-o", output_bin]);
+        let status = cmd.status();
         match status {
             Ok(s) if s.success() => return Ok(()),
             Ok(s) => {
@@ -315,7 +345,7 @@ fn invoke_c_compiler(c_path: &str, output_bin: &str) -> Result<(), String> {
 }
 
 fn run_repl() {
-    println!("ريناد (Renad) v0.6.2 — اكتب 'exit' أو 'خروج' للإنهاء.");
+    println!("ريناد (Renad) v0.7.0 — اكتب 'exit' أو 'خروج' للإنهاء.");
     let mut interp = Interpreter::new();
     let stdin = io::stdin();
     let mut line = String::new();
@@ -355,7 +385,7 @@ fn read_file_or_exit(path: &str) -> String {
 fn print_help() {
     println!(
         "\
-ريناد (Renad) v0.6.2 — لغة برمجة ثنائية الصياغة مع فاحص أنواع ومولّد C99 ومنسّق كود
+ريناد (Renad) v0.7.0 — لغة برمجة ثنائية الصياغة مع فاحص أنواع ومولّد C99 ومنسّق كود
 
 الاستخدام:
   renad fmt <file.rn> [--write]     تنسيق ملف كود ريناد
@@ -499,5 +529,39 @@ mod tests {
         let src = "fn f():\n\tmsg = \"a\tb\"\n\treturn msg\n";
         let clean = format_source(src);
         assert!(clean.contains("    msg = \"a\tb\""), "string tab should stay untouched: {}", clean);
+    }
+
+    #[test]
+    fn test_extern_fn_codegen_and_typecheck() {
+        let src = "extern fn add_c(a: num, b: num) -> num\nprint(add_c(3, 4))\n";
+        let tokens = Lexer::new(src).tokenize().unwrap();
+        let stmts = Parser::new(tokens).parse().unwrap();
+        let mut tc = TypeChecker::new();
+        assert!(tc.check_program(&stmts).is_ok());
+        let mut cg = CCodegen::new();
+        let c_code = cg.generate(&stmts);
+        assert!(c_code.contains("extern double add_c(double, double);"));
+        assert!(c_code.contains("rn_ffi_"));
+    }
+
+    #[test]
+    fn test_nested_index_assign() {
+        let src = "grid = [[1, 2], [3, 4]]\ngrid[0][1] = 99\ngrid[1][0]\n";
+        let mut interp = Interpreter::new();
+        let _ = execute(src, &mut interp).unwrap();
+        let grid = execute("grid[0][1]", &mut interp).unwrap();
+        assert_eq!(grid.format_display(), "99");
+    }
+
+    #[test]
+    fn test_3d_physics_builtins() {
+        let src = "a = vec3(1, 0, 0)\nb = vec3(0, 1, 0)\nc = cross3(a, b)\nc[2]\n";
+        let mut interp = Interpreter::new();
+        let res = execute(src, &mut interp).unwrap();
+        assert_eq!(res.format_display(), "1");
+        let d = execute("dist3(vec3(0, 0, 0), vec3(3, 4, 0))", &mut interp).unwrap();
+        assert_eq!(d.format_display(), "5");
+        let dt = execute("dot3(vec3(1, 2, 3), vec3(4, 5, 6))", &mut interp).unwrap();
+        assert_eq!(dt.format_display(), "32");
     }
 }

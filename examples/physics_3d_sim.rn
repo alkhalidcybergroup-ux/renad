@@ -1,0 +1,30 @@
+# Renad v0.7.0 — 3D Gravity & Vector Physics Simulation
+# Works immediately with: renad run examples/physics_3d_sim.rn
+# Or compile natively:     renad build examples/physics_3d_sim.rn -o physics_3d_sim
+
+let right = vec3(1, 0, 0)
+let up = vec3(0, 1, 0)
+let forward = cross3(right, up)
+print("Forward (cross3):", forward)
+print("Dot(right, up):", dot3(right, up))
+
+let dir = norm3(vec3(3, 4, 0))
+print("Normalized (3,4,0):", dir)
+
+# Simulate 3D projectile with gravity & bounce
+let pos = vec3(0, 10, 0)
+let vel = vec3(5, 8, 2)
+let g = -9.81
+let dt = 0.2
+
+let step = 0
+while step < 8:
+    pos[0] = pos[0] + vel[0] * dt
+    pos[1] = pos[1] + vel[1] * dt
+    pos[2] = pos[2] + vel[2] * dt
+    vel[1] = vel[1] + g * dt
+    if pos[1] < 0:
+        pos[1] = 0
+        vel[1] = -vel[1] * 0.75
+    print("t =", step * dt, "| pos =", pos, "| dist =", dist3(vec3(0, 0, 0), pos))
+    step = step + 1

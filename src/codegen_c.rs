@@ -8,6 +8,8 @@ pub struct CCodegen {
     out: String,
     fn_decls: String,
     fn_defs: String,
+    extern_decls: String,
+    extern_wrappers: HashMap<String, String>,
     id_map: HashMap<String, String>,
     next_id: usize,
     next_tmp: usize,
@@ -21,12 +23,126 @@ impl CCodegen {
             out: String::new(),
             fn_decls: String::new(),
             fn_defs: String::new(),
+            extern_decls: String::new(),
+            extern_wrappers: HashMap::new(),
             id_map: HashMap::new(),
             next_id: 0,
             next_tmp: 0,
             indent: 1,
             uses_sc: false,
         }
+    }
+
+    fn c_type_from_ann(ann: Option<&str>) -> &'static str {
+        match ann.unwrap_or("num") {
+            "int" | "عدد_صحيح" => "int",
+            "float" | "عشري" => "float",
+            "str" | "string" | "نص" => "const char *",
+            "bool" | "منطقي" => "int",
+            "void" | "فارغ" => "void",
+            _ => "double",
+        }
+    }
+
+    fn emit_extern_fn(
+        &mut self,
+        name: &str,
+        params: &[(String, Option<String>)],
+        ret_type: Option<&str>,
+    ) {
+        let mut c_param_types = Vec::new();
+        let mut w_params = Vec::new();
+        let mut call_args = Vec::new();
+        for (i, (_pname, ptype)) in params.iter().enumerate() {
+            let ct = Self::c_type_from_ann(ptype.as_deref());
+            c_param_types.push(ct.to_string());
+            let arg_name = format!("a{}", i);
+            w_params.push(format!("RnVal {}", arg_name));
+            let conv = match ct {
+                "int" => {
+                    if matches!(ptype.as_deref(), Some("bool") | Some("منطقي")) {
+                        format!("rn_truthy({})", arg_name)
+                    } else {
+                        format!("(int)rn_to_num({}).num", arg_name)
+                    }
+                }
+                "float" => format!("(float)rn_to_num({}).num", arg_name),
+                "const char *" => format!("rn_to_str({}).str", arg_name),
+                _ => format!("rn_to_num({}).num", arg_name),
+            };
+            call_args.push(conv);
+        }
+        let ret_ct = if ret_type.is_none() {
+            "void"
+        } else {
+            Self::c_type_from_ann(ret_type)
+        };
+        let proto_params = if c_param_types.is_empty() {
+            "void".to_string()
+        } else {
+            c_param_types.join(", ")
+        };
+        self.extern_decls.push_str(&format!("extern {} {}({});
+", ret_ct, name, proto_params));
+
+        let wrapper_name = format!("rn_ffi_{}", self.next_id);
+        self.next_id += 1;
+        let w_sig = format!(
+            "static RnVal {}({})",
+            wrapper_name,
+            if w_params.is_empty() {
+                "void".to_string()
+            } else {
+                w_params.join(", ")
+            }
+        );
+        self.extern_decls.push_str(&format!("{};
+", w_sig));
+        let mut w_body = format!("{} {{
+", w_sig);
+        let c_call = format!("{}({})", name, call_args.join(", "));
+        match ret_ct {
+            "void" => {
+                w_body.push_str(&format!("    {};
+    return rn_null();
+}}
+
+", c_call));
+            }
+            "int" => {
+                if matches!(ret_type, Some("bool") | Some("منطقي")) {
+                    w_body.push_str(&format!("    return rn_bool({});
+}}
+
+", c_call));
+                } else {
+                    w_body.push_str(&format!("    return rn_num((double)({}));
+}}
+
+", c_call));
+                }
+            }
+            "float" => {
+                w_body.push_str(&format!("    return rn_num((double)({}));
+}}
+
+", c_call));
+            }
+            "const char *" => {
+                w_body.push_str(&format!("    return rn_str_lit({});
+}}
+
+", c_call));
+            }
+            _ => {
+                w_body.push_str(&format!("    return rn_num({});
+}}
+
+", c_call));
+            }
+        }
+        self.fn_defs.push_str(&w_body);
+        self.extern_wrappers.insert(name.to_string(), wrapper_name);
     }
 
     pub fn generate(&mut self, stmts: &[Stmt]) -> String {
@@ -47,6 +163,9 @@ impl CCodegen {
                 Stmt::For { var, .. } => {
                     globals.insert(self.mangle(var));
                     top_level.push(stmt);
+                }
+                Stmt::ExternFn { name, params, ret_type, .. } => {
+                    self.emit_extern_fn(name, params, ret_type.as_deref());
                 }
                 Stmt::Import { .. } => {}
                 _ => top_level.push(stmt),
@@ -120,6 +239,14 @@ impl CCodegen {
                 self.out.push_str(&format!("static RnVal {};\n", g));
             }
             self.out.push('\n');
+        }
+
+        if !self.extern_decls.is_empty() {
+            self.out.push_str("/* Extern C FFI prototypes */
+");
+            self.out.push_str(&self.extern_decls);
+            self.out.push('
+');
         }
 
         if !self.fn_decls.is_empty() {
@@ -244,16 +371,32 @@ impl CCodegen {
                 }
                 buf.push_str(&format!("{}{} = {};\n", pad, target, val_c));
             }
+            Stmt::ExternFn { .. } => {}
             Stmt::IndexAssign {
                 target,
                 index,
                 value,
                 ..
             } => {
-                let t = self.mangle(target);
+                let mut chain = Vec::new();
+                let mut cur = target;
+                while let Expr::Index { target: inner, index: iexpr, .. } = cur {
+                    chain.push(iexpr);
+                    cur = inner;
+                }
+                let root_c = match cur {
+                    Expr::Ident(n) => format!("&{}", self.mangle(n)),
+                    _ => "NULL".to_string(),
+                };
+                chain.reverse();
+                let mut ptr_expr = root_c;
+                for iexpr in chain {
+                    let ic = self.emit_expr(iexpr);
+                    ptr_expr = format!("rn_val_at_ptr({}, {})", ptr_expr, ic);
+                }
                 let idx_c = self.emit_expr(index);
                 let val_c = self.emit_expr(value);
-                buf.push_str(&format!("{}rn_set_index(&{}, {}, {});\n", pad, t, idx_c, val_c));
+                buf.push_str(&format!("{}rn_set_index({}, {}, {});\n", pad, ptr_expr, idx_c, val_c));
             }
             Stmt::Import { .. } => {}
             Stmt::Expr { expr, .. } => {
@@ -522,6 +665,22 @@ impl CCodegen {
                             "rn_num(0.0)".to_string()
                         }
                     }
+                    "sin" | "جا" => format!("rn_sin({})", arg_exprs.first().cloned().unwrap_or_else(|| "rn_num(0.0)".to_string())),
+                    "cos" | "جتا" => format!("rn_cos({})", arg_exprs.first().cloned().unwrap_or_else(|| "rn_num(0.0)".to_string())),
+                    "tan" | "ظا" => format!("rn_tan({})", arg_exprs.first().cloned().unwrap_or_else(|| "rn_num(0.0)".to_string())),
+                    "atan2" | "ظا_عكسي" => if arg_exprs.len() == 2 { format!("rn_atan2({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
+                    "pow" | "أس" | "اس" => if arg_exprs.len() == 2 { format!("rn_pow({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
+                    "min" | "أدنى" | "ادنى" => if arg_exprs.len() == 2 { format!("rn_min({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
+                    "max" | "أقصى" | "اقصى" => if arg_exprs.len() == 2 { format!("rn_max({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
+                    "clamp" | "حصر" => if arg_exprs.len() == 3 { format!("rn_clamp({}, {}, {})", arg_exprs[0], arg_exprs[1], arg_exprs[2]) } else { "rn_num(0.0)".to_string() },
+                    "lerp" | "مزج" => if arg_exprs.len() == 3 { format!("rn_lerp({}, {}, {})", arg_exprs[0], arg_exprs[1], arg_exprs[2]) } else { "rn_num(0.0)".to_string() },
+                    "rand" | "عشوائي" => "rn_rand()".to_string(),
+                    "time_ms" | "الوقت_مللي" => "rn_time_ms()".to_string(),
+                    "vec3" | "متجه3" => if arg_exprs.len() == 3 { format!("rn_vec3({}, {}, {})", arg_exprs[0], arg_exprs[1], arg_exprs[2]) } else { "rn_list_new(0)".to_string() },
+                    "dot3" | "ضرب_نقطي3" => if arg_exprs.len() == 2 { format!("rn_dot3({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
+                    "cross3" | "ضرب_اتجاهي3" => if arg_exprs.len() == 2 { format!("rn_cross3({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_list_new(0)".to_string() },
+                    "norm3" | "تطبيع3" => format!("rn_norm3({})", arg_exprs.first().cloned().unwrap_or_else(|| "rn_list_new(0)".to_string())),
+                    "dist3" | "مسافة3" => if arg_exprs.len() == 2 { format!("rn_dist3({}, {})", arg_exprs[0], arg_exprs[1]) } else { "rn_num(0.0)".to_string() },
                     "exit" | "خروج" => {
                         if let Some(a) = arg_exprs.first() {
                             format!("rn_exit({})", a)
@@ -530,8 +689,12 @@ impl CCodegen {
                         }
                     }
                     _ => {
-                        let c_fn = self.mangle(callee);
-                        format!("{}({})", c_fn, arg_exprs.join(", "))
+                        if let Some(w_fn) = self.extern_wrappers.get(callee) {
+                            format!("{}({})", w_fn, arg_exprs.join(", "))
+                        } else {
+                            let c_fn = self.mangle(callee);
+                            format!("{}({})", c_fn, arg_exprs.join(", "))
+                        }
                     }
                 }
             }
@@ -583,6 +746,7 @@ const C_RUNTIME: &str = r#"/* Generated by Renad (ريناد) v0.6.2 C Code Gene
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 
 typedef struct RnArenaNode {
     void *ptr;
@@ -827,6 +991,30 @@ static long long rn_require_index(RnVal index_val) {
     return idx;
 }
 
+static RnVal *rn_val_at_ptr(RnVal *target, RnVal index_val) {
+    if (!target) rn_fatal("null target for nested index assignment");
+    if (target->kind == RN_LIST && target->list) {
+        long long idx = rn_require_index(index_val);
+        if ((size_t)idx >= target->list->len) {
+            rn_fatal("nested list index out of bounds");
+        }
+        return &target->list->items[idx];
+    }
+    if (target->kind == RN_MAP && target->map) {
+        char *k = rn_format_owned(index_val);
+        for (size_t i = 0; i < target->map->len; i++) {
+            if (strcmp(target->map->entries[i].key, k) == 0) {
+                free(k);
+                return target->map->entries[i].val;
+            }
+        }
+        free(k);
+        rn_fatal("nested map key not found");
+    }
+    rn_fatal("nested index target is not a list or map");
+    return NULL;
+}
+
 static void rn_set_index(RnVal *target, RnVal index_val, RnVal item) {
     if (target->kind == RN_LIST && target->list) {
         long long idx = rn_require_index(index_val);
@@ -969,7 +1157,15 @@ static RnVal rn_to_str(RnVal v) {
 static RnVal rn_to_num(RnVal v) {
     if (v.kind == RN_NUM) return v;
     if (v.kind == RN_BOOL) return rn_num(v.boolean ? 1.0 : 0.0);
-    if (v.kind == RN_STR && v.str) return rn_num(strtod(v.str, NULL));
+    if (v.kind == RN_STR && v.str) {
+        char *end = NULL;
+        double val = strtod(v.str, &end);
+        if (end == v.str || *end != '\0') {
+            rn_fatal("cannot convert string to number");
+        }
+        return rn_num(val);
+    }
+    rn_fatal("cannot convert value to number");
     return rn_num(0.0);
 }
 
@@ -1124,6 +1320,108 @@ static RnVal rn_floor(RnVal v) {
 
 static RnVal rn_ceil(RnVal v) {
     return rn_num(ceil(v.num));
+}
+
+static double rn_require_num(RnVal v, const char *fn_name) {
+    if (v.kind != RN_NUM) {
+        rn_fatal(fn_name);
+    }
+    return v.num;
+}
+
+static void rn_require_vec3(RnVal v, double out[3], const char *fn_name) {
+    if (v.kind != RN_LIST || !v.list || v.list->len != 3) {
+        rn_fatal(fn_name);
+    }
+    for (int i = 0; i < 3; i++) {
+        if (v.list->items[i].kind != RN_NUM) {
+            rn_fatal(fn_name);
+        }
+        out[i] = v.list->items[i].num;
+    }
+}
+
+static RnVal rn_sin(RnVal v) { return rn_num(sin(rn_require_num(v, "sin requires number"))); }
+static RnVal rn_cos(RnVal v) { return rn_num(cos(rn_require_num(v, "cos requires number"))); }
+static RnVal rn_tan(RnVal v) { return rn_num(tan(rn_require_num(v, "tan requires number"))); }
+static RnVal rn_atan2(RnVal y, RnVal x) { return rn_num(atan2(rn_require_num(y, "atan2 requires numbers"), rn_require_num(x, "atan2 requires numbers"))); }
+static RnVal rn_pow(RnVal a, RnVal b) { return rn_num(pow(rn_require_num(a, "pow requires numbers"), rn_require_num(b, "pow requires numbers"))); }
+static RnVal rn_min(RnVal a, RnVal b) {
+    double x = rn_require_num(a, "min requires numbers");
+    double y = rn_require_num(b, "min requires numbers");
+    return rn_num(x < y ? x : y);
+}
+static RnVal rn_max(RnVal a, RnVal b) {
+    double x = rn_require_num(a, "max requires numbers");
+    double y = rn_require_num(b, "max requires numbers");
+    return rn_num(x > y ? x : y);
+}
+static RnVal rn_clamp(RnVal v, RnVal lo, RnVal hi) {
+    double x = rn_require_num(v, "clamp requires numbers");
+    double l = rn_require_num(lo, "clamp requires numbers");
+    double h = rn_require_num(hi, "clamp requires numbers");
+    if (x < l) x = l;
+    if (x > h) x = h;
+    return rn_num(x);
+}
+static RnVal rn_lerp(RnVal a, RnVal b, RnVal t) {
+    double x = rn_require_num(a, "lerp requires numbers");
+    double y = rn_require_num(b, "lerp requires numbers");
+    double k = rn_require_num(t, "lerp requires numbers");
+    return rn_num(x + (y - x) * k);
+}
+static RnVal rn_rand(void) {
+    static int seeded = 0;
+    if (!seeded) {
+        srand((unsigned int)time(NULL));
+        seeded = 1;
+    }
+    return rn_num((double)rand() / ((double)RAND_MAX + 1.0));
+}
+static RnVal rn_time_ms(void) {
+    return rn_num((double)clock() * 1000.0 / (double)CLOCKS_PER_SEC);
+}
+static RnVal rn_vec3(RnVal x, RnVal y, RnVal z) {
+    RnVal items[3];
+    items[0] = rn_num(rn_require_num(x, "vec3 requires 3 numbers"));
+    items[1] = rn_num(rn_require_num(y, "vec3 requires 3 numbers"));
+    items[2] = rn_num(rn_require_num(z, "vec3 requires 3 numbers"));
+    return rn_list_of(3, items);
+}
+static RnVal rn_dot3(RnVal a, RnVal b) {
+    double va[3], vb[3];
+    rn_require_vec3(a, va, "dot3 requires vec3");
+    rn_require_vec3(b, vb, "dot3 requires vec3");
+    return rn_num(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]);
+}
+static RnVal rn_cross3(RnVal a, RnVal b) {
+    double va[3], vb[3];
+    RnVal items[3];
+    rn_require_vec3(a, va, "cross3 requires vec3");
+    rn_require_vec3(b, vb, "cross3 requires vec3");
+    items[0] = rn_num(va[1] * vb[2] - va[2] * vb[1]);
+    items[1] = rn_num(va[2] * vb[0] - va[0] * vb[2]);
+    items[2] = rn_num(va[0] * vb[1] - va[1] * vb[0]);
+    return rn_list_of(3, items);
+}
+static RnVal rn_norm3(RnVal a) {
+    double va[3], mag;
+    RnVal items[3];
+    rn_require_vec3(a, va, "norm3 requires vec3");
+    mag = sqrt(va[0] * va[0] + va[1] * va[1] + va[2] * va[2]);
+    if (mag == 0.0) {
+        items[0] = rn_num(0.0); items[1] = rn_num(0.0); items[2] = rn_num(0.0);
+    } else {
+        items[0] = rn_num(va[0] / mag); items[1] = rn_num(va[1] / mag); items[2] = rn_num(va[2] / mag);
+    }
+    return rn_list_of(3, items);
+}
+static RnVal rn_dist3(RnVal a, RnVal b) {
+    double va[3], vb[3], dx, dy, dz;
+    rn_require_vec3(a, va, "dist3 requires vec3");
+    rn_require_vec3(b, vb, "dist3 requires vec3");
+    dx = va[0] - vb[0]; dy = va[1] - vb[1]; dz = va[2] - vb[2];
+    return rn_num(sqrt(dx * dx + dy * dy + dz * dz));
 }
 
 static RnVal rn_exit(RnVal v) {

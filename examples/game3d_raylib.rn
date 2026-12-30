@@ -1,0 +1,30 @@
+# Renad v0.7.0 — 3D Game Starter (raylib via C FFI)
+# Note: Requires raylib installed on your system:
+#   Ubuntu/Debian: sudo apt install libraylib-dev
+#   Build: renad build examples/game3d_raylib.rn -lraylib -o game3d
+#   Run:   ./game3d
+#
+# Full raylib 3D scene loop is driven by a small C shim or direct extern bindings.
+# Below is the core extern binding pattern ready for Renad v0.7.0:
+
+extern fn InitWindow(width: int, height: int, title: str) -> void
+extern fn SetTargetFPS(fps: int) -> void
+extern fn WindowShouldClose() -> bool
+extern fn CloseWindow() -> void
+
+InitWindow(960, 540, "Renad 3D Engine - v0.7.0")
+SetTargetFPS(60)
+
+let player_y = 4.0
+let vel_y = 0.0
+let g = -9.81
+let dt = 1.0 / 60.0
+
+while not WindowShouldClose():
+    vel_y = vel_y + g * dt
+    player_y = player_y + vel_y * dt
+    if player_y < 0.5:
+        player_y = 0.5
+        vel_y = 6.5
+
+CloseWindow()

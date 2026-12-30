@@ -13,6 +13,7 @@ pub enum TokenKind {
     Break,    // break | توقف
     Continue, // continue | تابع
     Import,   // import | استيراد
+    Extern,   // extern | خارجي
     True,     // true | صحيح
     False,    // false | خطأ | خطا
     Null,     // null | فارغ
@@ -48,6 +49,7 @@ pub enum TokenKind {
     RBrace,   // }
     Comma,    // ,
     Colon,    // :
+    Arrow,    // ->
 
     // Layout
     Newline,
@@ -89,6 +91,7 @@ pub fn lookup_keyword(word: &str) -> Option<TokenKind> {
         "break" | "توقف" => Some(TokenKind::Break),
         "continue" | "تابع" => Some(TokenKind::Continue),
         "import" | "استيراد" => Some(TokenKind::Import),
+        "extern" | "خارجي" => Some(TokenKind::Extern),
         "true" | "صحيح" => Some(TokenKind::True),
         "false" | "خطأ" | "خطا" => Some(TokenKind::False),
         "null" | "فارغ" => Some(TokenKind::Null),
@@ -113,6 +116,7 @@ pub fn keyword_to_english(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::Break => Some("break"),
         TokenKind::Continue => Some("continue"),
         TokenKind::Import => Some("import"),
+        TokenKind::Extern => Some("extern"),
         TokenKind::True => Some("true"),
         TokenKind::False => Some("false"),
         TokenKind::Null => Some("null"),
@@ -137,6 +141,7 @@ pub fn keyword_to_arabic(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::Break => Some("توقف"),
         TokenKind::Continue => Some("تابع"),
         TokenKind::Import => Some("استيراد"),
+        TokenKind::Extern => Some("خارجي"),
         TokenKind::True => Some("صحيح"),
         TokenKind::False => Some("خطأ"),
         TokenKind::Null => Some("فارغ"),
