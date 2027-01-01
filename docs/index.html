@@ -813,7 +813,7 @@ dt = 0.2
         return "{" + parts.join(", ") + "}";
       }
       if (typeof v === "boolean") return v ? "true" : "false";
-      if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v);
+      if (typeof v === "number") { if (Number.isInteger(v)) return String(v); return String(Number(v.toPrecision(12))); }
       return String(v);
     }
 
@@ -984,7 +984,15 @@ dt = 0.2
         if (isIdentStart(ch)) {
           let w = "";
           while (i < source.length && isIdentCont(source[i])) w += source[i++];
-          out += map[w] || w;
+          const prevTrim = out.trimEnd();
+          const afterColon = prevTrim.endsWith(":");
+          const TYPE_AR_EN = { "قاموس": "map", "مصفوفة": "list", "منطقي": "bool", "رقم": "num", "نص": "str", "فارغ": "null", "أي": "any", "اي": "any" };
+          const TYPE_EN_AR = { map: "قاموس", list: "مصفوفة", bool: "منطقي", num: "رقم", int: "رقم", float: "رقم", str: "نص", string: "نص", null: "فارغ", any: "أي" };
+          if (afterColon) {
+            out += (toArabic ? TYPE_EN_AR[w] : TYPE_AR_EN[w]) || map[w] || w;
+          } else {
+            out += map[w] || w;
+          }
           continue;
         }
         out += source[i++];

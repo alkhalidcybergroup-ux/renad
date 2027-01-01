@@ -1,50 +1,85 @@
-# ريناد (Renad) v0.7.0 — Release Package
+<div align="center">
 
-لغة برمجة ثنائية الصياغة (**العربية + الإنجليزية**) مكتوبة بلغة **Rust** بدون أي مكتبات خارجية، تجمع بين سهولة الكتابة مثل Python والترجمة إلى **C99** لبناء ملفات تنفيذية أصلية سريعة.
+# Renad (ريناد) `v0.7.0`
 
-## محتويات الحزمة الجاهزة للنشر
-- **`src/`:** النواة الكاملة (`lexer`, `parser`, `ast`, `typechecker`, `interpreter`, `codegen_c`, `translator`, `formatter`, `main`).
-- **`examples/`:** 9 أمثلة جاهزة بالعربية والإنجليزية (دوال، مصفوفات، قواميس، وحدات، فحص أنواع).
-- **`docs/index.html`:** بيئة التجربة التفاعلية في المتصفح (جاهزة للتشغيل على **GitHub Pages** مباشرةً من مجلد `/docs`).
-- **`.github/workflows/ci.yml`:** أتمتة اختبار وبناء اللغة على Linux وmacOS وWindows.
-- **`LICENSE` (MIT)** و**`CONTRIBUTING.md`** و**`.gitignore`**.
+**Zero-dependency, bilingual (English / Arabic) programming language written in pure Rust.**  
+Static type checking · Instant interpreter · Native C FFI · 3D physics math · Arena-managed ISO C99 codegen
 
-## البناء والتشغيل السريع
+<p align="center">
+  <a href="https://github.com/alkhalidcybergroup-ux/renad/actions"><img src="https://img.shields.io/github/actions/workflow/status/alkhalidcybergroup-ux/renad/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI Status" /></a>
+  <a href="https://github.com/alkhalidcybergroup-ux/renad/releases/tag/v0.7.0"><img src="https://img.shields.io/badge/Release-v0.7.0-0ea5e9?style=for-the-badge" alt="Release v0.7.0" /></a>
+  <a href="https://alkhalidcybergroup-ux.github.io/renad/"><img src="https://img.shields.io/badge/Live_Playground-Try_Now-10b981?style=for-the-badge" alt="Live Playground" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748b?style=for-the-badge" alt="License MIT" /></a>
+</p>
+
+**[Try Live Playground](https://alkhalidcybergroup-ux.github.io/renad/)** · **[Latest Release](https://github.com/alkhalidcybergroup-ux/renad/releases/tag/v0.7.0)** · **[Contributing](CONTRIBUTING.md)**
+
+</div>
+
+## Why Renad?
+
+Renad lets you write code in **English** or **Arabic** using the exact same AST, static type checker, interpreter, and **ISO C99** compiler — with **zero external crates** in `Cargo.toml`. You can translate any `.rn` file back and forth between Arabic and English with one command.
+
+## Key Features (`v0.7.0`)
+
+- **Real C FFI (`extern fn` / `خارجي دالة`)**: Call external C functions and system libraries (such as **raylib**, **SQLite**, or custom `.c` files) directly from `.rn` source with safe C99 conversion wrappers.
+- **16 Native 3D & Physics Math Builtins**: Consistent across the Rust interpreter, ISO C99 runtime, and browser playground (`vec3`, `dot3`, `cross3`, `norm3`, `dist3`, `sin`, `cos`, `tan`, `atan2`, `pow`, `min`, `max`, `clamp`, `lerp`, `rand`, `time_ms` — plus full Arabic aliases).
+- **True Nested Indexing**: Mutate nested lists and maps in place (`grid[0][1] = 99`) in both the interpreter and generated C99.
+- **Arena-Managed ISO C99 Codegen**: Generates clean, portable C99 with UTF-8 Arabic identifier/string support and compiles natively with `cc` / `gcc` / `clang`.
+- **Developer Tooling Built In**: `run`, `check`, `fmt`, `translate`, `emit-c`, `build`, `repl`, `tokens`, and `ast`.
+
+## Quick Start
+
 ```bash
+# Run tests (17 unit tests)
 cargo test
-cargo build --release
-```
 
-### الأوامر الأساسية
-```bash
-cargo run -- check examples/typecheck_demo.rn
-cargo run -- run examples/v06_stdlib.rn
-cargo run -- fmt examples/v06_stdlib.rn
-cargo run -- build examples/v04_ar.rn -o v04_ar
-cargo run -- emit-c examples/v04_ar.rn
+# Run the standalone 3D physics simulation
+cargo run -- run examples/physics_3d_sim.rn
+
+# Compile & run with real C FFI
+cargo run -- build examples/ffi_demo.rn --c examples/ffi_helper.c -o ffi_demo
+./ffi_demo
+
+# Build a 3D game starter linked to raylib (requires libraylib-dev)
+cargo run -- build examples/game3d_raylib.rn -lraylib -o game3d
+
+# Translate Arabic <-> English
 cargo run -- translate en examples/v04_ar.rn
-cargo run -- repl
+cargo run -- translate ar examples/v04_en.rn
 ```
 
-## النشر على GitHub في 3 خطوات
-1. أنشئ مستودعاً جديداً باسم `renad` على GitHub وارفع هذه الملفات.
-2. من إعدادات المستودع: **Settings → Pages → Source: Deploy from branch → `main` / `/docs`** لتفعيل رابط التجربة التفاعلية `docs/index.html` مجاناً.
-3. سيبدأ **GitHub Actions** تلقائياً بفحص الاختبارات وبناء النسخ التنفيذية على الأنظمة الثلاثة.
+## Example — Dual Syntax & 3D Vectors
 
-## أبرز تحسينات الإصدار v0.7.0
-- دعم كامل لمرادف **`وإذا` / `واذا`** (`elif`) في التحليل والترجمة العكسية.
-- دعم الدوال القياسية الثمانية في **فاحص الأنواع** و**المفسّر** و**مولّد C99**: `input`/`أدخل`، `read_file`/`اقرأ_ملف`، `write_file`/`اكتب_ملف`، `abs`/`مطلق`، `sqrt`/`جذر`، `floor`/`أرضية`، `ceil`/`سقف`، `exit`/`خروج`.
-- ترقية مولّد **C99** ليتوافق مع المعيار القياسي الصارم (`ISO C99` بدون امتدادات GNU) مع مدير ذاكرة **Arena** وتفريغ تلقائي عند الخروج.
-- إصلاح تشغيل الوحدات المستوردة عبر `renad run` بحيث تُحمّل قبل فحص الأنواع.
-- إصلاح التغطية المحلية (`let`) داخل الدوال وإرجاع القيم الفعلية في `and`/`or` مع التقييم الكسول (short-circuit).
+```python
+let right = vec3(1, 0, 0)
+let up = vec3(0, 1, 0)
+let forward = cross3(right, up)
+print("Forward:", forward)
 
+extern fn renad_c_kinetic_energy(mass: num, speed: num) -> num
+print("KE:", renad_c_kinetic_energy(2, 10))
+```
 
-## الجديد في الإصدار v0.7.0
-- **ربط حقيقي مع C (`extern fn` / `خارجي دالة`)**: استدعاء دوال ومكتبات C الخارجية مباشرة من برامج `.rn` مع تمرير خيارات الربط:
-  ```bash
-  renad build examples/ffi_demo.rn --c examples/ffi_helper.c -o ffi_demo
-  ./ffi_demo
-  ```
-- **رياضيات المحركات ثلاثية الأبعاد والفيزياء (16 دالة مدمجة أصلية)**: `vec3`/`متجه3`، `dot3`/`ضرب_نقطي3`، `cross3`/`ضرب_اتجاهي3`، `norm3`/`تطبيع3`، `dist3`/`مسافة3`، `sin`/`جا`، `cos`/`جتا`، `tan`/`ظا`، `atan2`/`ظا_عكسي`، `pow`/`أس`، `min`/`أدنى`، `max`/`أقصى`، `clamp`/`حصر`، `lerp`/`مزج`، `rand`/`عشوائي`، `time_ms`/`الوقت_مللي`.
-- **إسناد متداخل حقيقي**: دعم `grid[0][1] = 99` في المفسّر وبيئة C99 معاً.
-- **قالب لعبة 3D جاهز (raylib)**: راجع `examples/game3d_raylib.rn` و`examples/physics_3d_sim.rn`.
+## Project Layout
+
+| Path | Description |
+| :--- | :--- |
+| `src/` | Pure Rust compiler modules (`token`, `lexer`, `ast`, `parser`, `typechecker`, `interpreter`, `codegen_c`, `formatter`, `translator`, `main`) |
+| `examples/` | Ready-to-run EN/AR scripts, C FFI demo (`ffi_demo.rn` + `ffi_helper.c`), `physics_3d_sim.rn`, and `game3d_raylib.rn` |
+| `docs/index.html` | Zero-install interactive browser playground hosted on GitHub Pages |
+| `.github/workflows/ci.yml` | Automated CI testing on Linux (`ubuntu-latest`) and Windows (`windows-latest`) |
+
+<div dir="rtl">
+
+## نبذة بالعربية
+
+**ريناد (Renad)** لغة برمجة مفتوحة المصدر ثنائية الصياغة (**العربية + الإنجليزية**) مكتوبة بالكامل بلغة **Rust** بدون أي تبعيات خارجية، مع فاحص أنواع ثابت، مفسّر فوري، أداة ترجمة متبادلة، منسّق كود، ومولّد كود **ISO C99** مع إدارة ذاكرة Arena.
+
+في الإصدار **v0.7.0** أصبحت اللغة تدعم **الربط الحقيقي مع C (`extern fn` / `خارجي دالة`)** لربط مكتبات مثل **raylib** و**SQLite**، و**16 دالة مدمجة لرياضيات المحركات ثلاثية الأبعاد والفيزياء**، والإسناد المتداخل `grid[0][1] = 99`. جرّبها فوراً من المتصفح عبر [بيئة التجربة التفاعلية](https://alkhalidcybergroup-ux.github.io/renad/)، أو اطّلع على دليل المساهمة في [CONTRIBUTING.md](CONTRIBUTING.md).
+
+</div>
+
+## License
+
+Released under the [MIT License](LICENSE).
