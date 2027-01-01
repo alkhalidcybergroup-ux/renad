@@ -242,11 +242,9 @@ impl CCodegen {
         }
 
         if !self.extern_decls.is_empty() {
-            self.out.push_str("/* Extern C FFI prototypes */
-");
+            self.out.push_str("/* Extern C FFI prototypes */\n");
             self.out.push_str(&self.extern_decls);
-            self.out.push('
-');
+            self.out.push('\n');
         }
 
         if !self.fn_decls.is_empty() {
